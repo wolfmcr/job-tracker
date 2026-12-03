@@ -4,7 +4,7 @@ import { bizCollection, bizDoc, receiptPhotoPath } from '../lib/business'
 import { storage } from '../lib/firebase'
 import { receiptJobIds } from '../lib/receipts'
 import type { Receipt } from '../types'
-import { UPLOAD_TIMEOUT_MS, write } from './write'
+import { upload, write } from './write'
 
 export type ReceiptFields = Pick<Receipt, 'store' | 'date' | 'tax' | 'total' | 'items' | 'note'>
 
@@ -16,7 +16,7 @@ export function newReceiptId() {
 // Resolves to the photo's path, or null if it didn't upload (the user has been told)
 export async function uploadReceiptPhoto(receiptId: string, photo: Blob) {
   const path = receiptPhotoPath(receiptId)
-  return (await write(uploadBytes(ref(storage, path), photo, { contentType: 'image/jpeg' }), UPLOAD_TIMEOUT_MS)) ? path : null
+  return (await upload(uploadBytes(ref(storage, path), photo, { contentType: 'image/jpeg' }))) ? path : null
 }
 
 export function addReceipt(receiptId: string, fields: ReceiptFields, photoPath: string | null) {

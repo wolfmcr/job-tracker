@@ -3,6 +3,7 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-ch
 import { connectAuthEmulator, getAuth } from 'firebase/auth'
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore'
 import { connectStorageEmulator, getStorage } from 'firebase/storage'
+import { reconnectOnResume } from './reconnect'
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -25,6 +26,7 @@ if (recaptchaKey && import.meta.env.VITE_EMULATORS !== 'true') {
 // Online-only: no offline cache, so what's on screen is always what the server has.
 // While offline the app is covered by OfflineOverlay.
 export const db = getFirestore(app)
+reconnectOnResume(db)
 
 export const auth = getAuth(app)
 
