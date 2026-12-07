@@ -58,6 +58,17 @@ describe('employee service', () => {
     expect(await data(`employees/${employeeId}/timeEntries/${entryId}`)).toBeUndefined()
   })
 
+  it('time entries give hours to jobs when logged, and can be reassigned later', async () => {
+    await addEmployee('Sam', 30)
+    const employeeId = await onlyId('employees')
+    expect(await addTimeEntry(employeeId, '2026-12-01', 8, 30, '', { alder: 5, oak: 3 })).toBe(true)
+    const entryId = await onlyId(`employees/${employeeId}/timeEntries`)
+    expect(await data(`employees/${employeeId}/timeEntries/${entryId}`)).toMatchObject({ jobHours: { alder: 5, oak: 3 } })
+    // Saving replaces the whole assignment, so a job taken off is gone rather than left behind
+    expect(await updateTimeEntry(employeeId, entryId, '2026-12-01', 8, '', { alder: 8 })).toBe(true)
+    expect((await data(`employees/${employeeId}/timeEntries/${entryId}`))!.jobHours).toEqual({ alder: 8 })
+  })
+
   it('adds, updates and deletes payments', async () => {
     await addEmployee('Sam', 30)
     const employeeId = await onlyId('employees')
@@ -96,9 +107,9 @@ describe('employee service', () => {
     await addEmployee('Sam', 30)
     const id = await onlyId('employees')
     await startTimer(id)
-    expect(await logTimerSession(id, '2026-11-16', 7.75, 30, 'Framing')).toBe(true)
+    expect(await logTimerSession(id, '2026-11-16', 7.75, 30, 'Framing', { alder: 7.75 })).toBe(true)
     const entryId = await onlyId(`employees/${id}/timeEntries`)
-    expect(await data(`employees/${id}/timeEntries/${entryId}`)).toMatchObject({ date: '2026-11-16', hours: 7.75, rate: 30, note: 'Framing' })
+    expect(await data(`employees/${id}/timeEntries/${entryId}`)).toMatchObject({ date: '2026-11-16', hours: 7.75, rate: 30, note: 'Framing', jobHours: { alder: 7.75 } })
     expect(await data(`employees/${id}`)).not.toHaveProperty('timer')
   })
 })

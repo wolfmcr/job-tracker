@@ -196,6 +196,20 @@ describe('employees and the ledger', () => {
     await assertSucceeds(deleteDoc(doc(owner, 'employees/e/timeEntries/x')))
   })
 
+  it('time entries can give their hours to jobs, logged that way or assigned later', async () => {
+    const entry = { date: '2026-10-20', hours: 8, rate: 30, note: '', createdAt: serverTimestamp() }
+    await assertSucceeds(addDoc(collection(owner, 'employees/e/timeEntries'), { ...entry, jobHours: { alder: 5, oak: 3 } }))
+    await assertSucceeds(addDoc(collection(owner, 'employees/e/timeEntries'), { ...entry, jobHours: {} }))
+    await assertFails(addDoc(collection(owner, 'employees/e/timeEntries'), { ...entry, jobHours: ['alder'] }))
+    const tooMany = Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`job${i}`, 0.1]))
+    await assertFails(addDoc(collection(owner, 'employees/e/timeEntries'), { ...entry, jobHours: tooMany }))
+
+    // An entry from before jobs could be given hours gets them later
+    await seed('employees/e/timeEntries/x', { ...entry, createdAt: past })
+    await assertSucceeds(updateDoc(doc(owner, 'employees/e/timeEntries/x'), { jobHours: { alder: 8 } }))
+    await assertFails(updateDoc(doc(owner, 'employees/e/timeEntries/x'), { jobHours: 'alder' }))
+  })
+
   it('payments need a positive amount', async () => {
     const payment = { date: '2026-10-20', amount: 250, note: 'Cash', createdAt: serverTimestamp() }
     await assertSucceeds(addDoc(collection(owner, 'employees/e/payments'), payment))

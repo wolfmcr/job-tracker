@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   items: [] as unknown[],
   tasks: [] as unknown[],
   receipts: [] as unknown[],
+  timeEntries: [] as unknown[],
   navigate: vi.fn(),
 }))
 
@@ -25,6 +26,10 @@ vi.mock('../hooks/useReceipts', () => ({
   useJobReceipts: () => ({ receipts: state.receipts, loading: false }),
   useReceiptPhoto: () => null,
 }))
+vi.mock('../hooks/useEmployee', () => ({
+  useEmployee: () => ({ employee: { id: 'e', name: 'Sam' }, loading: false }),
+  useEmployeeLedger: () => ({ timeEntries: state.timeEntries, payments: [] }),
+}))
 vi.mock('../services/jobService', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return Object.fromEntries(Object.keys(actual).map(name => [name, vi.fn()]))
@@ -35,6 +40,7 @@ beforeEach(() => {
   state.items = []
   state.tasks = []
   state.receipts = []
+  state.timeEntries = []
 })
 
 describe('JobDetailScreen', () => {
@@ -101,5 +107,26 @@ describe('JobDetailScreen', () => {
     state.job = { job: makeJob(), loading: false }
     render(<JobDetailScreen />)
     expect(screen.queryByText('Expenses')).not.toBeInTheDocument()
+  })
+
+  it('shows the hours given to this job, at the rate each was logged at', () => {
+    state.job = { job: makeJob(), loading: false }
+    state.timeEntries = [
+      { id: 'a', date: '2026-12-01', hours: 8, rate: 30, note: 'Framing', jobHours: { 'job-1': 5, other: 3 } },
+      { id: 'b', date: '2026-12-02', hours: 4, rate: 35, note: '', jobHours: { 'job-1': 4 } },
+      { id: 'c', date: '2026-12-03', hours: 6, rate: 30, note: '' },
+    ]
+    render(<JobDetailScreen />)
+    expect(screen.getByText('Labour')).toBeInTheDocument()
+    expect(screen.getByText('$290.00')).toBeInTheDocument()
+    expect(screen.getByText('9 hrs by Sam')).toBeInTheDocument()
+    expect(screen.getByText('5 hrs')).toBeInTheDocument()
+    expect(screen.getByText('Framing')).toBeInTheDocument()
+  })
+
+  it('has no Labour section when no hours were given to the job', () => {
+    state.job = { job: makeJob(), loading: false }
+    render(<JobDetailScreen />)
+    expect(screen.queryByText('Labour')).not.toBeInTheDocument()
   })
 })

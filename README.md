@@ -4,7 +4,7 @@ A phone-first web app (installable PWA) for running small building jobs: each jo
 
 - **Jobs**: address (with map links), client contact, notes, and a colour. Jobs are archived rather than deleted.
 - **Tasks and Shopping**: per job, plus tabs that gather them across every active job. A task can have its own shopping list.
-- **Hours**: a timer and a ledger of hours worked and payments made, for one employee. Each entry keeps the rate it was logged at.
+- **Hours**: a timer and a ledger of hours worked and payments made, for one employee. Each entry keeps the rate it was logged at, and its hours can be split across jobs; each job's page shows its labour hours and cost.
 - **Expenses**: receipts from a photo (read by Gemini through Firebase AI Logic) or typed in. Their lines are tagged to jobs, and each job gets its share of the tax.
 
 Built with React 19, TypeScript, Vite, TanStack Router and Tailwind, on Firebase (Auth, Firestore, Storage, App Check, AI Logic). It's online-only: there's no offline cache, and an overlay covers the app while there's no connection.

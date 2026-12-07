@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeJob } from '../../test/fixtures'
 import { LedgerEntrySheet } from './LedgerEntrySheet'
 
 beforeEach(() => {
@@ -24,7 +25,7 @@ describe('LedgerEntrySheet', () => {
     await user.type(screen.getByRole('textbox', { name: 'Hours' }), '7.5')
     await user.type(screen.getByRole('textbox', { name: 'Note' }), '  Prep  ')
     await user.click(screen.getByRole('button', { name: 'Log Hours' }))
-    expect(onSave).toHaveBeenCalledWith('2026-10-22', 7.5, 'Prep')
+    expect(onSave).toHaveBeenCalledWith('2026-10-22', 7.5, 'Prep', {})
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -53,7 +54,7 @@ describe('LedgerEntrySheet', () => {
     await user.clear(hours)
     await user.type(hours, '6')
     await user.click(screen.getByRole('button', { name: 'Save' }))
-    expect(onSave).toHaveBeenCalledWith('2026-10-01', 6, 'Paint')
+    expect(onSave).toHaveBeenCalledWith('2026-10-01', 6, 'Paint', {})
   })
 
   it('needs two taps to delete', async () => {
@@ -71,7 +72,7 @@ describe('LedgerEntrySheet', () => {
     expect(screen.getByLabelText(/Date/)).toHaveValue('2026-10-21')
     expect(screen.getByRole('textbox', { name: 'Hours' })).toHaveValue('7.75')
     await user.click(screen.getByRole('button', { name: 'Log Hours' }))
-    expect(onSave).toHaveBeenCalledWith('2026-10-21', 7.75, '')
+    expect(onSave).toHaveBeenCalledWith('2026-10-21', 7.75, '', {})
   })
 
   it('needs two taps to discard a timed session', async () => {
@@ -88,5 +89,74 @@ describe('LedgerEntrySheet', () => {
   it('renders nothing when closed', () => {
     setup({ open: false })
     expect(screen.queryByRole('heading')).not.toBeInTheDocument()
+  })
+
+  describe('giving hours to jobs', () => {
+    const jobs = [
+      makeJob({ id: 'alder', name: 'Alder St' }),
+      makeJob({ id: 'oak', name: 'Oak Ave' }),
+      makeJob({ id: 'barn', name: 'Old Barn', isArchived: true }),
+    ]
+    const hours = () => screen.getByRole('textbox', { name: 'Hours' })
+    const job = (n: number) => screen.getByRole('combobox', { name: `Job ${n}` })
+    const jobHours = (n: number) => screen.getByRole('textbox', { name: `Hours for job ${n}` })
+
+    it('splits a day across jobs, each new line starting with what’s left', async () => {
+      const { onSave, user } = setup({ jobs })
+      await user.type(hours(), '8')
+      await user.click(screen.getByRole('button', { name: 'Add job' }))
+      await user.selectOptions(job(1), 'Alder St')
+      await user.clear(jobHours(1))
+      await user.type(jobHours(1), '5')
+      expect(screen.getByText('3 hrs not given to a job')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Add job' }))
+      expect(jobHours(2)).toHaveValue('3')
+      await user.selectOptions(job(2), 'Oak Ave')
+      expect(screen.getByText('All hours given to jobs')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Log Hours' }))
+      expect(onSave).toHaveBeenCalledWith('2026-10-22', 8, '', { alder: 5, oak: 3 })
+    })
+
+    it('can leave some hours unassigned', async () => {
+      const { onSave, user } = setup({ jobs })
+      await user.type(hours(), '8')
+      await user.click(screen.getByRole('button', { name: 'Add job' }))
+      await user.selectOptions(job(1), 'Alder St')
+      await user.clear(jobHours(1))
+      await user.type(jobHours(1), '6')
+      await user.click(screen.getByRole('button', { name: 'Log Hours' }))
+      expect(onSave).toHaveBeenCalledWith('2026-10-22', 8, '', { alder: 6 })
+    })
+
+    it('won’t save more hours given to jobs than were worked', async () => {
+      const { onSave, user } = setup({ jobs, initial: { date: '2026-10-01', value: 8, note: '', jobHours: { alder: 5, oak: 3 } } })
+      await user.clear(hours())
+      await user.type(hours(), '6')
+      expect(screen.getByText('That’s 2 hrs more than the hours worked')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+      await user.click(screen.getByRole('button', { name: 'Remove job 2' }))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      expect(onSave).toHaveBeenCalledWith('2026-10-01', 6, '', { alder: 5 })
+    })
+
+    it('won’t save a line with hours but no job picked', async () => {
+      const { user } = setup({ jobs })
+      await user.type(hours(), '8')
+      await user.click(screen.getByRole('button', { name: 'Add job' }))
+      expect(screen.getByText('Pick a job and hours for each line, or remove it')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Log Hours' })).toBeDisabled()
+    })
+
+    it('only offers archived jobs on a line that already has one', async () => {
+      const { user } = setup({ jobs, initial: { date: '2026-10-01', value: 8, note: '', jobHours: { barn: 8 } } })
+      expect(job(1)).toHaveDisplayValue('Old Barn')
+      await user.click(screen.getByRole('button', { name: 'Add job' }))
+      expect(screen.getAllByRole('option', { name: 'Old Barn' })).toHaveLength(1)
+    })
+
+    it('payments have no jobs', () => {
+      setup({ jobs, kind: 'payment' })
+      expect(screen.queryByRole('button', { name: 'Add job' })).not.toBeInTheDocument()
+    })
   })
 })

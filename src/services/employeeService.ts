@@ -16,18 +16,22 @@ export function updateEmployee(employeeId: string, name: string, hourlyRate: num
   return write(updateDoc(doc(db, 'employees', employeeId), { name, hourlyRate }))
 }
 
-export function addTimeEntry(employeeId: string, date: string, hours: number, rate: number, note: string) {
+// jobHours: hours given to each job, by job ID; the rest of `hours` is unassigned
+export type JobHours = Record<string, number>
+
+export function addTimeEntry(employeeId: string, date: string, hours: number, rate: number, note: string, jobHours: JobHours = {}) {
   return write(addDoc(collection(db, 'employees', employeeId, 'timeEntries'), {
     date,
     hours,
     rate,
     note,
+    jobHours,
     createdAt: serverTimestamp(),
   }))
 }
 
-export function updateTimeEntry(employeeId: string, entryId: string, date: string, hours: number, note: string) {
-  return write(updateDoc(doc(db, 'employees', employeeId, 'timeEntries', entryId), { date, hours, note }))
+export function updateTimeEntry(employeeId: string, entryId: string, date: string, hours: number, note: string, jobHours: JobHours = {}) {
+  return write(updateDoc(doc(db, 'employees', employeeId, 'timeEntries', entryId), { date, hours, note, jobHours }))
 }
 
 export function deleteTimeEntry(employeeId: string, entryId: string) {
@@ -78,13 +82,14 @@ export function discardTimer(employeeId: string) {
 }
 
 // Logs the session and clears the timer together, so it's never logged twice or lost
-export function logTimerSession(employeeId: string, date: string, hours: number, rate: number, note: string) {
+export function logTimerSession(employeeId: string, date: string, hours: number, rate: number, note: string, jobHours: JobHours = {}) {
   const batch = writeBatch(db)
   batch.set(doc(collection(db, 'employees', employeeId, 'timeEntries')), {
     date,
     hours,
     rate,
     note,
+    jobHours,
     createdAt: serverTimestamp(),
   })
   batch.update(doc(db, 'employees', employeeId), { timer: deleteField() })

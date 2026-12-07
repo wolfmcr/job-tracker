@@ -47,6 +47,9 @@ export interface TimeEntry {
   hours: number
   rate: number // hourly rate when logged, so later rate changes don't rewrite history
   note: string
+  // Hours given to each job, by job ID. What's left of `hours` is unassigned. Missing on entries
+  // logged before jobs could be given hours.
+  jobHours?: Record<string, number>
   createdAt: Timestamp
 }
 

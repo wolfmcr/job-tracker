@@ -11,7 +11,10 @@ import { LoadingSpinner } from '../components/ui/LoadingSpinner'
 import { ScreenHeader } from '../components/ui/ScreenHeader'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { useEmployee, useEmployeeLedger } from '../hooks/useEmployee'
+import { useArchivedJobs, useJobs } from '../hooks/useJobs'
+import { DEFAULT_JOB_COLOR } from '../constants/colors'
 import { formatDate, formatHours, formatMoney } from '../lib/format'
+import { unassignedHours } from '../lib/jobHours'
 import { ledgerRows, summarizeLedger, type LedgerRow } from '../lib/ledger'
 import { elapsedMs, formatElapsed, sessionDate, sessionHours } from '../lib/timer'
 import {
@@ -30,7 +33,8 @@ import {
   updatePayment,
   updateTimeEntry,
 } from '../services/employeeService'
-import type { Employee } from '../types'
+import type { Employee, TimeEntry } from '../types'
+import type { JobOption } from '../components/hours/JobHoursField'
 
 export function HoursScreen() {
   const { employee, loading } = useEmployee()
@@ -54,6 +58,9 @@ export function HoursScreen() {
 
 function EmployeeLedger({ employee }: { employee: Employee }) {
   const { timeEntries, payments } = useEmployeeLedger(employee.id)
+  const { jobs: activeJobs } = useJobs()
+  const { jobs: archivedJobs } = useArchivedJobs()
+  const jobs = useMemo<JobOption[]>(() => [...activeJobs, ...archivedJobs], [activeJobs, archivedJobs])
   const [editEmployeeOpen, setEditEmployeeOpen] = useState(false)
   const [logHoursOpen, setLogHoursOpen] = useState(false)
   const [addPaymentOpen, setAddPaymentOpen] = useState(false)
@@ -76,7 +83,7 @@ function EmployeeLedger({ employee }: { employee: Employee }) {
   const editingInitial = useMemo(() => {
     if (!editing) return undefined
     return editing.kind === 'hours'
-      ? { date: editing.entry.date, value: editing.entry.hours, note: editing.entry.note, rate: editing.entry.rate }
+      ? { date: editing.entry.date, value: editing.entry.hours, note: editing.entry.note, rate: editing.entry.rate, jobHours: editing.entry.jobHours }
       : { date: editing.entry.date, value: editing.entry.amount, note: editing.entry.note }
   }, [editing])
 
@@ -161,6 +168,7 @@ function EmployeeLedger({ employee }: { employee: Employee }) {
             <div className="flex-1 min-w-0">
               <p className="text-base text-gray-800">{formatDate(row.entry.date)}</p>
               {row.entry.note && <p className="text-sm text-gray-400 truncate">{row.entry.note}</p>}
+              {row.kind === 'hours' && jobs.length > 0 && <EntryJobs entry={row.entry} jobs={jobs} />}
             </div>
             {row.kind === 'hours' ? (
               <div className="text-right shrink-0">
@@ -193,14 +201,16 @@ function EmployeeLedger({ employee }: { employee: Employee }) {
         open={logHoursOpen}
         onClose={() => setLogHoursOpen(false)}
         kind="hours"
-        onSave={(date, hours, note) => addTimeEntry(employee.id, date, hours, employee.hourlyRate, note)}
+        jobs={jobs}
+        onSave={(date, hours, note, jobHours) => addTimeEntry(employee.id, date, hours, employee.hourlyRate, note, jobHours)}
       />
       <LedgerEntrySheet
         open={!!stopped}
         onClose={() => setStopped(null)}
         kind="hours"
         prefill={stopped ?? undefined}
-        onSave={(date, hours, note) => logTimerSession(employee.id, date, hours, employee.hourlyRate, note)}
+        jobs={jobs}
+        onSave={(date, hours, note, jobHours) => logTimerSession(employee.id, date, hours, employee.hourlyRate, note, jobHours)}
         onDiscard={() => discardTimer(employee.id)}
       />
       <LedgerEntrySheet
@@ -214,9 +224,10 @@ function EmployeeLedger({ employee }: { employee: Employee }) {
         onClose={() => setEditing(null)}
         kind={editing?.kind ?? 'hours'}
         initial={editingInitial}
-        onSave={(date, value, note) => {
+        jobs={jobs}
+        onSave={(date, value, note, jobHours) => {
           if (!editing) return
-          if (editing.kind === 'hours') updateTimeEntry(employee.id, editing.entry.id, date, value, note)
+          if (editing.kind === 'hours') updateTimeEntry(employee.id, editing.entry.id, date, value, note, jobHours)
           else updatePayment(employee.id, editing.entry.id, date, value, note)
         }}
         onDelete={() => {
@@ -226,5 +237,28 @@ function EmployeeLedger({ employee }: { employee: Employee }) {
         }}
       />
     </>
+  )
+}
+
+// Which jobs an entry's hours went to, and how much is still to be given out
+function EntryJobs({ entry, jobs }: { entry: TimeEntry; jobs: JobOption[] }) {
+  const given = Object.entries(entry.jobHours ?? {})
+  const unassigned = unassignedHours(entry)
+  return (
+    <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5 text-sm">
+      {given.map(([jobId, hours]) => {
+        const job = jobs.find(j => j.id === jobId)
+        return (
+          <span key={jobId} className="flex items-center gap-1.5 text-gray-500 min-w-0">
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: job?.color || DEFAULT_JOB_COLOR }} />
+            <span className="truncate">{job?.name ?? 'Unknown job'}</span>
+            <span className="shrink-0 tabular-nums">{Number(hours.toFixed(2))}h</span>
+          </span>
+        )
+      })}
+      {unassigned > 0 && (
+        <span className="text-amber-600">{given.length === 0 ? 'No job yet' : `${Number(unassigned.toFixed(2))}h no job`}</span>
+      )}
+    </div>
   )
 }
