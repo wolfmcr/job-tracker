@@ -32,7 +32,7 @@ async function seedOldLayout() {
   await db.doc('jobs/alder/tasks/t1').set({ text: 'Frame closet', details: 'from the To-Do days', isDone: true, completedAt: created, createdAt: created })
   await db.doc('jobs/alder/shoppingItems/s1').set({ qty: '10', name: 'Studs', isGot: false, taskId: 't1', createdAt: created })
   await db.doc('employees/sam').set({ name: 'Sam', hourlyRate: 30, createdAt: created, timer: { startedAt: created, pausedAt: null, pausedMs: 0 } })
-  await db.doc('employees/sam/timeEntries/e1').set({ date: '2026-10-20', hours: 8, rate: 30, note: '', createdAt: created })
+  await db.doc('employees/sam/timeEntries/e1').set({ date: '2026-10-20', hours: 8, rate: 30, note: '', jobHours: { alder: 5 }, createdAt: created })
   await db.doc('employees/sam/payments/p1').set({ date: '2026-10-21', amount: 240, note: 'Cash', createdAt: created })
   const receipt = { store: 'Hardware Co', date: '2026-10-29', tax: 0, total: 60, items: [{ name: 'Studs', amount: 60, jobId: 'alder' }], jobIds: ['alder'], note: '', createdAt: created }
   await db.doc('receipts/withPhoto').set({ ...receipt, photoPath: 'receipts/withPhoto.jpg' })
@@ -68,7 +68,7 @@ describe('import-live', () => {
     expect(await get(`${B()}/tasks/t1`)).toMatchObject({ jobId: 'alder', text: 'Frame closet', isDone: true, completedAt: created })
     expect(await get(`${B()}/shoppingItems/s1`)).toMatchObject({ jobId: 'alder', name: 'Studs', taskId: 't1' })
     expect(await get(`${B()}/employees/sam`)).toMatchObject({ hourlyRate: 30, timer: { startedAt: created, pausedAt: null, pausedMs: 0 } })
-    expect(await get(`${B()}/employees/sam/timeEntries/e1`)).toMatchObject({ hours: 8, rate: 30 })
+    expect(await get(`${B()}/employees/sam/timeEntries/e1`)).toMatchObject({ hours: 8, rate: 30, jobHours: { alder: 5 } })
     expect(await get(`${B()}/employees/sam/payments/p1`)).toMatchObject({ amount: 240 })
     expect(await get(`${B()}/receipts/withPhoto`)).toMatchObject({ photoPath: `${B()}/receipts/withPhoto.jpg` })
     expect((await bucket.file(`${B()}/receipts/withPhoto.jpg`).exists())[0]).toBe(true)

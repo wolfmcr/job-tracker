@@ -8,6 +8,7 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { LoadingSpinner } from '../components/ui/LoadingSpinner'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { AddButton } from '../components/ui/AddButton'
+import { JobLabour } from '../components/hours/JobLabour'
 import { JobExpenses } from '../components/receipts/JobExpenses'
 import { AddShoppingItemSheet } from '../components/items/AddShoppingItemSheet'
 import { ShoppingItemRow } from '../components/items/ShoppingItemRow'
@@ -247,6 +248,7 @@ export function JobDetailScreen() {
         )}
       </div>
 
+      <JobLabour jobId={jobId} color={color} />
       <JobExpenses jobId={jobId} color={color} readOnly={readOnly} />
 
       {/* Actions */}

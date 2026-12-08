@@ -2,18 +2,28 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as service from '../services/employeeService'
+import { makeJob } from '../test/fixtures'
 import { ts } from '../test/timestamp'
-import type { Employee, Timer } from '../types'
+import type { Employee, Job, TimeEntry, Timer } from '../types'
 import { HoursScreen } from './HoursScreen'
 
 const MIN = 60_000
 const now = new Date(2026, 10, 16, 15, 0).getTime()
 
-const state = vi.hoisted(() => ({ employee: null as Employee | null }))
+const state = vi.hoisted(() => ({
+  employee: null as Employee | null,
+  timeEntries: [] as TimeEntry[],
+  jobs: [] as Job[],
+  archivedJobs: [] as Job[],
+}))
 
 vi.mock('../hooks/useEmployee', () => ({
   useEmployee: () => ({ employee: state.employee, loading: false }),
-  useEmployeeLedger: () => ({ timeEntries: [], payments: [] }),
+  useEmployeeLedger: () => ({ timeEntries: state.timeEntries, payments: [] }),
+}))
+vi.mock('../hooks/useJobs', () => ({
+  useJobs: () => ({ jobs: state.jobs, loading: false }),
+  useArchivedJobs: () => ({ jobs: state.archivedJobs, loading: false }),
 }))
 vi.mock('../services/employeeService', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
@@ -24,6 +34,9 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(now)
   vi.clearAllMocks()
+  state.timeEntries = []
+  state.jobs = []
+  state.archivedJobs = []
 })
 afterEach(() => vi.useRealTimers())
 
@@ -61,7 +74,7 @@ describe('HoursScreen timer', () => {
 
     await user.type(screen.getByRole('textbox', { name: 'Note' }), 'Framing')
     await user.click(screen.getByRole('button', { name: 'Log Hours' }))
-    expect(service.logTimerSession).toHaveBeenCalledWith('e', '2026-11-16', 7.75, 30, 'Framing')
+    expect(service.logTimerSession).toHaveBeenCalledWith('e', '2026-11-16', 7.75, 30, 'Framing', {})
   })
 
   it('can discard the stopped session instead', async () => {
@@ -71,5 +84,55 @@ describe('HoursScreen timer', () => {
     await user.click(screen.getByRole('button', { name: 'Tap again to discard session' }))
     expect(service.discardTimer).toHaveBeenCalledWith('e')
     expect(service.logTimerSession).not.toHaveBeenCalled()
+  })
+})
+
+const alder = makeJob({ id: 'alder', name: 'Alder St', color: '#ff0000' })
+const oak = makeJob({ id: 'oak', name: 'Oak Ave', color: '#00ff00' })
+const entry = (fields: Partial<TimeEntry>): TimeEntry =>
+  ({ id: 'x', date: '2026-11-16', hours: 8, rate: 30, note: '', createdAt: ts(0), ...fields })
+
+describe('HoursScreen job hours', () => {
+  it('gives a stopped session’s hours to a job', async () => {
+    state.jobs = [alder, oak]
+    const user = setup(running)
+    await user.click(screen.getByRole('button', { name: 'Stop' }))
+    await user.click(screen.getByRole('button', { name: 'Add job' }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Job 1' }), 'Oak Ave')
+    await user.click(screen.getByRole('button', { name: 'Log Hours' }))
+    expect(service.logTimerSession).toHaveBeenCalledWith('e', '2026-11-16', 7.75, 30, '', { oak: 7.75 })
+  })
+
+  it('history shows which jobs each entry’s hours went to, and what’s still unassigned', () => {
+    state.jobs = [alder, oak]
+    state.timeEntries = [
+      entry({ id: 'split', date: '2026-11-16', jobHours: { alder: 5, oak: 2 } }),
+      entry({ id: 'old', date: '2026-11-10' }),
+    ]
+    setup()
+    expect(screen.getByText('Alder St')).toBeInTheDocument()
+    expect(screen.getByText('5h')).toBeInTheDocument()
+    expect(screen.getByText('Oak Ave')).toBeInTheDocument()
+    expect(screen.getByText('1h no job')).toBeInTheDocument()
+    expect(screen.getByText('No job yet')).toBeInTheDocument()
+  })
+
+  it('assigns an older entry’s hours later, by editing it', async () => {
+    state.jobs = [alder]
+    state.timeEntries = [entry({ id: 'old' })]
+    const user = setup()
+    await user.click(screen.getByText('No job yet'))
+    await user.click(screen.getByRole('button', { name: 'Add job' }))
+    expect(screen.getByRole('textbox', { name: 'Hours for job 1' })).toHaveValue('8')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Job 1' }), 'Alder St')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(service.updateTimeEntry).toHaveBeenCalledWith('e', 'old', '2026-11-16', 8, '', { alder: 8 })
+  })
+
+  it('still names an archived job an entry gave hours to', () => {
+    state.archivedJobs = [makeJob({ id: 'gone', name: 'Old Barn', isArchived: true })]
+    state.timeEntries = [entry({ jobHours: { gone: 8 } })]
+    setup()
+    expect(screen.getByText('Old Barn')).toBeInTheDocument()
   })
 })

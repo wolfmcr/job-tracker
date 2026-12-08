@@ -148,14 +148,17 @@ service cloud.firestore {
             return isISODate(data().date)
               && data().hours is number && data().hours > 0 && data().hours <= 1000
               && data().rate is number && data().rate >= 0
-              && isText(data().note, 0, 1000);
+              && isText(data().note, 0, 1000)
+              // Hours given to each job, by job ID. Rules can't add them up, so the app checks they
+              // don't come to more than the entry's hours.
+              && (!('jobHours' in data()) || (data().jobHours is map && data().jobHours.size() <= 50));
           }
 
           allow read, delete: if isMember(bizId);
           allow create: if isMember(bizId) && isValidEntry()
-            && isValidCreate(['date', 'hours', 'rate', 'note', 'createdAt'], ['date', 'hours', 'rate', 'note', 'createdAt']);
+            && isValidCreate(['date', 'hours', 'rate', 'note', 'jobHours', 'createdAt'], ['date', 'hours', 'rate', 'note', 'createdAt']);
           // The rate stays as logged so later rate changes don't rewrite history
-          allow update: if isMember(bizId) && isValidEntry() && onlyChanges(['date', 'hours', 'note']);
+          allow update: if isMember(bizId) && isValidEntry() && onlyChanges(['date', 'hours', 'note', 'jobHours']);
         }
 
         match /payments/{paymentId} {
