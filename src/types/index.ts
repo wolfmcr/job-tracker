@@ -77,6 +77,9 @@ export interface Receipt {
   items: ReceiptItem[]
   jobIds: string[] // distinct item jobIds, so a job's receipts can be queried
   photoPath?: string // Storage path, receipts/{id}.jpg
+  // The employee who paid for it out of their own pocket, so it's owed back to them on the Hours
+  // tab. Missing when the business paid.
+  paidBy?: string
   note: string
   createdAt: Timestamp
 }

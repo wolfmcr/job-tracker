@@ -1,10 +1,11 @@
-import { BanknoteIcon, ClockIcon, PencilIcon } from 'lucide-react'
+import { BanknoteIcon, ClockIcon, PencilIcon, ReceiptIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { EmployeeForm } from '../components/hours/EmployeeForm'
 import { HoursPaidBar } from '../components/hours/HoursPaidBar'
 import { LedgerChart } from '../components/hours/LedgerChart'
 import { LedgerEntrySheet } from '../components/hours/LedgerEntrySheet'
 import { TimerCard } from '../components/hours/TimerCard'
+import { ReceiptSheet } from '../components/receipts/ReceiptSheet'
 import { BottomSheet } from '../components/ui/BottomSheet'
 import { EmptyState } from '../components/ui/EmptyState'
 import { LoadingSpinner } from '../components/ui/LoadingSpinner'
@@ -12,6 +13,7 @@ import { ScreenHeader } from '../components/ui/ScreenHeader'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { useEmployee, useEmployeeLedger } from '../hooks/useEmployee'
 import { useArchivedJobs, useJobs } from '../hooks/useJobs'
+import { useEmployeeReimbursements } from '../hooks/useReceipts'
 import { DEFAULT_JOB_COLOR } from '../constants/colors'
 import { formatDate, formatHours, formatMoney } from '../lib/format'
 import { unassignedHours } from '../lib/jobHours'
@@ -33,7 +35,7 @@ import {
   updatePayment,
   updateTimeEntry,
 } from '../services/employeeService'
-import type { Employee, TimeEntry } from '../types'
+import type { Employee, Receipt, TimeEntry } from '../types'
 import type { JobOption } from '../components/hours/JobHoursField'
 
 export function HoursScreen() {
@@ -58,13 +60,16 @@ export function HoursScreen() {
 
 function EmployeeLedger({ employee }: { employee: Employee }) {
   const { timeEntries, payments } = useEmployeeLedger(employee.id)
+  const { reimbursements } = useEmployeeReimbursements(employee.id)
   const { jobs: activeJobs } = useJobs()
   const { jobs: archivedJobs } = useArchivedJobs()
   const jobs = useMemo<JobOption[]>(() => [...activeJobs, ...archivedJobs], [activeJobs, archivedJobs])
   const [editEmployeeOpen, setEditEmployeeOpen] = useState(false)
   const [logHoursOpen, setLogHoursOpen] = useState(false)
   const [addPaymentOpen, setAddPaymentOpen] = useState(false)
-  const [editing, setEditing] = useState<LedgerRow | null>(null)
+  const [editing, setEditing] = useState<Exclude<LedgerRow, { kind: 'reimbursement' }> | null>(null)
+  const [addReimbursementOpen, setAddReimbursementOpen] = useState(false)
+  const [openReceipt, setOpenReceipt] = useState<Receipt | null>(null)
   // The stopped session waiting to be logged; the timer stays (paused) until it's saved or discarded
   const [stopped, setStopped] = useState<{ date: string; value: number; detail: string } | null>(null)
   const { timer } = employee
@@ -77,8 +82,8 @@ function EmployeeLedger({ employee }: { employee: Employee }) {
     pauseTimer(employee.id, timer)
   }
 
-  const { totalHours, earned, paid, owed, owedHours } = summarizeLedger(timeEntries, payments, employee.hourlyRate)
-  const rows = useMemo(() => ledgerRows(timeEntries, payments), [timeEntries, payments])
+  const { totalHours, earned, reimbursed, paid, owed, owedHours } = summarizeLedger(timeEntries, payments, reimbursements, employee.hourlyRate)
+  const rows = useMemo(() => ledgerRows(timeEntries, payments, reimbursements), [timeEntries, payments, reimbursements])
 
   const editingInitial = useMemo(() => {
     if (!editing) return undefined
@@ -111,9 +116,10 @@ function EmployeeLedger({ employee }: { employee: Employee }) {
             <p className="text-sm text-gray-500 mt-0.5">≈ {formatHours(-owedHours)} at current rate</p>
           )}
           {employee.hourlyRate > 0 && totalHours > 0 && <HoursPaidBar worked={totalHours} owedHours={owedHours} />}
-          <div className="flex gap-4 mt-3 text-xs text-gray-400">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-xs text-gray-400">
             <span>{formatHours(totalHours)} total</span>
             <span>Earned {formatMoney(earned)}</span>
+            {reimbursements.length > 0 && <span>Reimbursed {formatMoney(reimbursed)}</span>}
             <span>Paid {formatMoney(paid)}</span>
           </div>
         </div>
@@ -128,7 +134,7 @@ function EmployeeLedger({ employee }: { employee: Employee }) {
         onSetStart={startMs => timer && setTimerStart(employee.id, timer, startMs)}
       />
 
-      <div className="px-4 mb-4 flex gap-3">
+      <div className="px-4 mb-4 flex flex-wrap gap-3">
         {!timer && (
           <button
             type="button"
@@ -147,36 +153,55 @@ function EmployeeLedger({ employee }: { employee: Employee }) {
           <BanknoteIcon size={18} />
           Add payment
         </button>
+        <button
+          type="button"
+          onClick={() => setAddReimbursementOpen(true)}
+          className="basis-full flex items-center justify-center gap-2 py-3 font-semibold rounded-xl text-base border border-gray-300 text-gray-800 active:bg-gray-50"
+        >
+          <ReceiptIcon size={18} />
+          Add reimbursement
+        </button>
       </div>
 
-      {rows.length > 0 && <LedgerChart timeEntries={timeEntries} payments={payments} />}
+      {rows.length > 0 && <LedgerChart timeEntries={timeEntries} payments={payments} reimbursements={reimbursements} />}
 
       <SectionHeader title="History" />
       {rows.length === 0 ? (
-        <EmptyState icon={<ClockIcon size={40} />} message="No hours or payments yet." />
+        <EmptyState icon={<ClockIcon size={40} />} message="No hours, payments or reimbursements yet." />
       ) : (
         rows.map(row => (
           <button
             type="button"
             key={`${row.kind}-${row.entry.id}`}
-            onClick={() => setEditing(row)}
+            onClick={() => (row.kind === 'reimbursement' ? setOpenReceipt(row.entry) : setEditing(row))}
             className="w-full flex items-center gap-4 px-4 py-4 border-b border-gray-100 text-left active:bg-gray-50"
           >
-            <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${row.kind === 'hours' ? 'bg-gray-100 text-gray-600' : 'bg-green-50 text-green-600'}`}>
-              {row.kind === 'hours' ? <ClockIcon size={18} /> : <BanknoteIcon size={18} />}
+            <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${ROW_ICON_CLASS[row.kind]}`}>
+              {row.kind === 'hours' ? <ClockIcon size={18} /> : row.kind === 'payment' ? <BanknoteIcon size={18} /> : <ReceiptIcon size={18} />}
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-base text-gray-800">{formatDate(row.entry.date)}</p>
-              {row.entry.note && <p className="text-sm text-gray-400 truncate">{row.entry.note}</p>}
+              {row.kind === 'reimbursement' ? (
+                <>
+                  <p className="text-sm text-gray-400 truncate">Reimbursement · {row.entry.store}</p>
+                  <ReceiptJobs receipt={row.entry} jobs={jobs} />
+                </>
+              ) : (
+                row.entry.note && <p className="text-sm text-gray-400 truncate">{row.entry.note}</p>
+              )}
               {row.kind === 'hours' && jobs.length > 0 && <EntryJobs entry={row.entry} jobs={jobs} />}
             </div>
-            {row.kind === 'hours' ? (
+            {row.kind === 'hours' && (
               <div className="text-right shrink-0">
                 <p className="text-base font-semibold text-gray-800">{formatHours(row.entry.hours)}</p>
                 <p className="text-xs text-gray-400">{formatMoney(row.entry.hours * row.entry.rate)}</p>
               </div>
-            ) : (
-              <p className="text-base font-semibold text-green-600 shrink-0">−{formatMoney(row.entry.amount)}</p>
+            )}
+            {row.kind === 'payment' && <p className="text-base font-semibold text-green-600 shrink-0">−{formatMoney(row.entry.amount)}</p>}
+            {row.kind === 'reimbursement' && (
+              <p className="text-base font-semibold text-gray-800 shrink-0 tabular-nums">
+                {row.entry.total < 0 ? '−' : '+'}{formatMoney(Math.abs(row.entry.total))}
+              </p>
             )}
           </button>
         ))
@@ -236,7 +261,33 @@ function EmployeeLedger({ employee }: { employee: Employee }) {
           else deletePayment(employee.id, editing.entry.id)
         }}
       />
+      {addReimbursementOpen && <ReceiptSheet paidBy={employee.id} onClose={() => setAddReimbursementOpen(false)} />}
+      {openReceipt && <ReceiptSheet receipt={openReceipt} onClose={() => setOpenReceipt(null)} />}
     </>
+  )
+}
+
+const ROW_ICON_CLASS: Record<LedgerRow['kind'], string> = {
+  hours: 'bg-gray-100 text-gray-600',
+  payment: 'bg-green-50 text-green-600',
+  reimbursement: 'bg-amber-50 text-amber-600',
+}
+
+// The jobs a reimbursed receipt's lines went to
+function ReceiptJobs({ receipt, jobs }: { receipt: Receipt; jobs: JobOption[] }) {
+  if (receipt.jobIds.length === 0) return null
+  return (
+    <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5 text-sm">
+      {receipt.jobIds.map(jobId => {
+        const job = jobs.find(j => j.id === jobId)
+        return (
+          <span key={jobId} className="flex items-center gap-1.5 text-gray-500 min-w-0">
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: job?.color || DEFAULT_JOB_COLOR }} />
+            <span className="truncate">{job?.name ?? 'Unknown job'}</span>
+          </span>
+        )
+      })}
+    </div>
   )
 }
 

@@ -14,6 +14,7 @@ vi.mock('../hooks/useJobs', () => ({
   useJobs: () => ({ jobs: [makeJob({ id: 'alder', name: 'Alder St' })], loading: false }),
   useArchivedJobs: () => ({ jobs: [makeJob({ id: 'old', name: 'Old Job', isArchived: true })], loading: false }),
 }))
+vi.mock('../hooks/useEmployee', () => ({ useEmployee: () => ({ employee: { id: 'e', name: 'Sam' }, loading: false }) }))
 vi.mock('../services/receiptService', () => ({ newReceiptId: () => 'new-id' }))
 
 beforeEach(() => {
@@ -53,6 +54,12 @@ describe('ExpensesScreen', () => {
     expect(screen.getByText('Alder St')).toBeInTheDocument()
     expect(screen.getByText('Old Job')).toBeInTheDocument()
     expect(screen.getByText('2 unassigned')).toBeInTheDocument()
+  })
+
+  it('marks receipts the employee paid for', () => {
+    state.receipts = [makeReceipt({ id: 'a', store: 'Lumber Yard', paidBy: 'e' }), makeReceipt({ id: 'b', store: 'Paint Shop' })]
+    render(<ExpensesScreen />)
+    expect(screen.getAllByText('Paid by Sam')).toHaveLength(1)
   })
 
   it('the + button opens a new receipt', () => {

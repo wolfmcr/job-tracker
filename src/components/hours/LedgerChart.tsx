@@ -1,11 +1,12 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Cell, Rectangle, XAxis, YAxis, type BarShapeProps } from 'recharts'
 import { SortPills } from '../ui/SortPills'
 import { formatHours, formatMoney } from '../../lib/format'
-import { buildBuckets, compactMoney, niceMax, PERIOD_COUNT, type Range } from '../../lib/ledger'
-import type { Payment, TimeEntry } from '../../types'
+import { buildBuckets, compactMoney, niceMax, PERIOD_COUNT, type Bucket, type Range } from '../../lib/ledger'
+import type { Payment, Receipt, TimeEntry } from '../../types'
 
 const EARNED_COLOR = '#3b82f6'
+const REIMBURSED_COLOR = '#f59e0b'
 const PAID_COLOR = '#16a34a'
 const Y_AXIS_WIDTH = 34
 const COLUMN_WIDTH = 52
@@ -15,12 +16,13 @@ const CHART_TOP = 4
 interface Props {
   timeEntries: TimeEntry[]
   payments: Payment[]
+  reimbursements: Receipt[]
 }
 
-export function LedgerChart({ timeEntries, payments }: Props) {
+export function LedgerChart({ timeEntries, payments, reimbursements }: Props) {
   const [range, setRange] = useState<Range>('week')
   const [selected, setSelected] = useState<number>(PERIOD_COUNT.week - 1)
-  const buckets = useMemo(() => buildBuckets(timeEntries, payments, range), [timeEntries, payments, range])
+  const buckets = useMemo(() => buildBuckets(timeEntries, payments, reimbursements, range), [timeEntries, payments, reimbursements, range])
   const scrollRef = useRef<HTMLDivElement>(null)
 
   // Start scrolled to the most recent period
@@ -29,7 +31,8 @@ export function LedgerChart({ timeEntries, payments }: Props) {
     if (el) el.scrollLeft = el.scrollWidth
   }, [range])
 
-  const max = niceMax(Math.max(...buckets.map(b => Math.max(b.earned, b.paid))))
+  const max = niceMax(Math.max(...buckets.map(b => Math.max(b.earned + Math.max(0, b.reimbursed), b.paid))))
+  const anyReimbursed = buckets.some(b => b.reimbursed !== 0)
   const ticks = [0, max / 2, max]
   const plotWidth = buckets.length * COLUMN_WIDTH
   const detail = buckets[selected]
@@ -47,6 +50,9 @@ export function LedgerChart({ timeEntries, payments }: Props) {
         />
         <div className="flex gap-3 text-xs text-gray-500">
           <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: EARNED_COLOR }} />Earned</span>
+          {anyReimbursed && (
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: REIMBURSED_COLOR }} />Reimbursed</span>
+          )}
           <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: PAID_COLOR }} />Paid</span>
         </div>
       </div>
@@ -78,7 +84,11 @@ export function LedgerChart({ timeEntries, payments }: Props) {
             <CartesianGrid vertical={false} stroke="#f3f4f6" />
             <XAxis dataKey="label" hide />
             <YAxis hide domain={[0, max]} ticks={ticks} />
-            <Bar dataKey="earned" name="Earned" fill={EARNED_COLOR} radius={[4, 4, 0, 0]} maxBarSize={14} isAnimationActive={false}>
+            {/* Reimbursements stack on earnings: together they're what was owed that period */}
+            <Bar dataKey="earned" name="Earned" stackId="owed" fill={EARNED_COLOR} shape={earnedShape} maxBarSize={14} isAnimationActive={false}>
+              {buckets.map((b, i) => <Cell key={b.key} fillOpacity={i === selected ? 1 : 0.55} />)}
+            </Bar>
+            <Bar dataKey={positiveReimbursed} name="Reimbursed" stackId="owed" fill={REIMBURSED_COLOR} radius={[4, 4, 0, 0]} maxBarSize={14} isAnimationActive={false}>
               {buckets.map((b, i) => <Cell key={b.key} fillOpacity={i === selected ? 1 : 0.55} />)}
             </Bar>
             <Bar dataKey="paid" name="Paid" fill={PAID_COLOR} radius={[4, 4, 0, 0]} maxBarSize={14} isAnimationActive={false}>
@@ -111,12 +121,24 @@ export function LedgerChart({ timeEntries, payments }: Props) {
 
       <div className="mt-2 pt-3 border-t border-gray-100">
         <p className="text-xs text-gray-400">{detail.rangeLabel}</p>
-        <div className="flex gap-4 mt-1 text-sm">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-sm">
           <span className="text-gray-800 font-semibold">{formatHours(detail.hours)}</span>
           <span className="text-gray-500">Earned <span className="text-gray-800 font-semibold">{formatMoney(detail.earned)}</span></span>
+          {detail.reimbursed !== 0 && (
+            <span className="text-gray-500">Reimbursed <span className="text-gray-800 font-semibold">{formatMoney(detail.reimbursed)}</span></span>
+          )}
           <span className="text-gray-500">Paid <span className="text-gray-800 font-semibold">{formatMoney(detail.paid)}</span></span>
         </div>
       </div>
     </div>
   )
+}
+
+// A period's returns can outweigh its purchases; the bar just doesn't show then
+const positiveReimbursed = (b: Bucket) => Math.max(0, b.reimbursed)
+
+// Earnings get rounded corners only when nothing is stacked on top of them
+function earnedShape(props: BarShapeProps) {
+  const covered = positiveReimbursed(props.payload as Bucket) > 0
+  return <Rectangle {...props} radius={covered ? 0 : [4, 4, 0, 0]} />
 }

@@ -382,4 +382,26 @@ describe('receipts', () => {
     await assertFails(updateDoc(doc(alice, `${A}/receipts/r`), { createdAt: serverTimestamp() }))
     await assertSucceeds(deleteDoc(doc(alice, `${A}/receipts/r`)))
   })
+
+  describe('paid by an employee', () => {
+    beforeEach(async () => {
+      await seed(`${A}/employees/sam`, { name: 'Sam', hourlyRate: 30, createdAt: past })
+      await seed(`${B}/employees/bea`, { name: 'Bea', hourlyRate: 30, createdAt: past })
+    })
+
+    it('names an employee of the same business', async () => {
+      await assertSucceeds(setDoc(doc(alice, `${A}/receipts/r1`), { ...receipt(), paidBy: 'sam' }))
+      await assertFails(setDoc(doc(alice, `${A}/receipts/r2`), { ...receipt(), paidBy: 'nobody' }))
+      await assertFails(setDoc(doc(alice, `${A}/receipts/r3`), { ...receipt(), paidBy: 'bea' }))
+      await assertFails(setDoc(doc(alice, `${A}/receipts/r4`), { ...receipt(), paidBy: 7 }))
+      await assertFails(setDoc(doc(alice, `${A}/receipts/r5`), { ...receipt(), paidBy: '' }))
+    })
+
+    it('can be set and taken off later', async () => {
+      await seed(`${A}/receipts/r`, { ...receipt(), createdAt: past })
+      await assertSucceeds(updateDoc(doc(alice, `${A}/receipts/r`), { paidBy: 'sam' }))
+      await assertFails(updateDoc(doc(alice, `${A}/receipts/r`), { paidBy: 'nobody' }))
+      await assertSucceeds(updateDoc(doc(alice, `${A}/receipts/r`), { paidBy: deleteField() }))
+    })
+  })
 })

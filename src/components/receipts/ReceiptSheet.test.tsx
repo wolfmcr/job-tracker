@@ -20,9 +20,12 @@ vi.mock('../../hooks/useJobs', () => ({
   useJobs: () => ({ jobs: [makeJob({ id: 'alder', name: 'Alder St' }), makeJob({ id: 'shop', name: 'The Shop' })], loading: false }),
 }))
 vi.mock('../../hooks/useReceipts', () => ({ useReceiptPhoto: () => null }))
+const people = vi.hoisted(() => ({ employee: null as { id: string; name: string } | null }))
+vi.mock('../../hooks/useEmployee', () => ({ useEmployee: () => ({ employee: people.employee, loading: false }) }))
 
 beforeEach(() => {
   vi.clearAllMocks()
+  people.employee = null
   service.uploadReceiptPhoto.mockResolvedValue('receipts/new-id.jpg')
   URL.createObjectURL = () => 'blob:preview'
   URL.revokeObjectURL = () => {}
@@ -83,6 +86,7 @@ describe('ReceiptSheet', () => {
       total: 81,
       items: [{ name: 'Studs', amount: 60, jobId: null }, { name: 'Roller', amount: 15, jobId: 'shop' }],
       note: '',
+      paidBy: null,
     }, null)
     expect(onClose).toHaveBeenCalled()
   })
@@ -169,6 +173,44 @@ describe('ReceiptSheet', () => {
     await user.click(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Alder St' }))
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(service.updateReceipt).toHaveBeenCalledWith('r1', expect.objectContaining({ items: [{ name: 'Studs', amount: 60, jobId: 'alder' }] }))
+  })
+
+  describe('paid by', () => {
+    beforeEach(() => { people.employee = { id: 'e', name: 'Sam' } })
+
+    it('is only asked once there’s an employee', () => {
+      people.employee = null
+      render(<ReceiptSheet receipt={makeReceipt()} onClose={() => {}} />)
+      expect(screen.queryByRole('group', { name: 'Paid by' })).not.toBeInTheDocument()
+    })
+
+    it('a receipt added as a reimbursement is paid by the employee', async () => {
+      const user = userEvent.setup()
+      render(<ReceiptSheet paidBy="e" onClose={() => {}} />)
+      expect(screen.getByText('Add Reimbursement')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Type it in instead' }))
+      expect(screen.getByRole('button', { name: 'Sam' })).toHaveAttribute('aria-pressed', 'true')
+      await user.type(screen.getByLabelText(/Store/), 'Hardware Co')
+      await fillItem(user, 'Studs', '60')
+      await user.type(screen.getByLabelText(/Total/), '60')
+      await user.click(screen.getByRole('button', { name: 'Save Receipt' }))
+      await waitFor(() => expect(service.addReceipt).toHaveBeenCalledWith('new-id', expect.objectContaining({ paidBy: 'e' }), null))
+    })
+
+    it('a receipt can be switched to the employee, or back to the business', async () => {
+      const user = userEvent.setup()
+      render(<ReceiptSheet receipt={makeReceipt({ id: 'r1' })} onClose={() => {}} />)
+      expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute('aria-pressed', 'true')
+      await user.click(screen.getByRole('button', { name: 'Sam' }))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      expect(service.updateReceipt).toHaveBeenCalledWith('r1', expect.objectContaining({ paidBy: 'e' }))
+
+      cleanup()
+      render(<ReceiptSheet receipt={makeReceipt({ id: 'r2', paidBy: 'e' })} onClose={() => {}} />)
+      await user.click(screen.getByRole('button', { name: 'Business' }))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      expect(service.updateReceipt).toHaveBeenCalledWith('r2', expect.objectContaining({ paidBy: null }))
+    })
   })
 
   it('an item tagged to an archived job keeps its tag', async () => {
