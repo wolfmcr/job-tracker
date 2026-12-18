@@ -258,4 +258,22 @@ describe('receipts', () => {
     await assertFails(updateDoc(doc(owner, 'receipts/r'), { createdAt: serverTimestamp() }))
     await assertSucceeds(deleteDoc(doc(owner, 'receipts/r')))
   })
+
+  describe('paid by an employee', () => {
+    beforeEach(() => seed('employees/sam', { name: 'Sam', hourlyRate: 30, createdAt: past }))
+
+    it('names an employee who exists', async () => {
+      await assertSucceeds(setDoc(doc(owner, 'receipts/r1'), { ...receipt(), paidBy: 'sam' }))
+      await assertFails(setDoc(doc(owner, 'receipts/r2'), { ...receipt(), paidBy: 'nobody' }))
+      await assertFails(setDoc(doc(owner, 'receipts/r3'), { ...receipt(), paidBy: 7 }))
+      await assertFails(setDoc(doc(owner, 'receipts/r4'), { ...receipt(), paidBy: '' }))
+    })
+
+    it('can be set and taken off later', async () => {
+      await seed('receipts/r', { ...receipt(), createdAt: past })
+      await assertSucceeds(updateDoc(doc(owner, 'receipts/r'), { paidBy: 'sam' }))
+      await assertFails(updateDoc(doc(owner, 'receipts/r'), { paidBy: 'nobody' }))
+      await assertSucceeds(updateDoc(doc(owner, 'receipts/r'), { paidBy: deleteField() }))
+    })
+  })
 })

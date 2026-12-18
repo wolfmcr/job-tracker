@@ -1,6 +1,6 @@
 import { collection, orderBy, query, where } from 'firebase/firestore'
 import { getDownloadURL, ref } from 'firebase/storage'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { db, storage } from '../lib/firebase'
 import type { Receipt } from '../types'
 import { useLiveQuery, withId } from './useLive'
@@ -22,6 +22,18 @@ export function useJobReceipts(jobId: string) {
     withId<Receipt>,
   )
   return { receipts: items, loading }
+}
+
+// Receipts the employee paid for themselves, newest first. Sorted here rather than in the query,
+// so it needs no extra index.
+export function useEmployeeReimbursements(employeeId: string | undefined) {
+  const { items, loading } = useLiveQuery(
+    employeeId ? `reimbursements:${employeeId}` : null,
+    () => query(collection(db, 'receipts'), where('paidBy', '==', employeeId!)),
+    withId<Receipt>,
+  )
+  const reimbursements = useMemo(() => [...items].sort((a, b) => b.date.localeCompare(a.date)), [items])
+  return { reimbursements, loading }
 }
 
 // Download URL for a receipt photo; null while loading or if it can't be fetched

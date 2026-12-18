@@ -1,11 +1,13 @@
-import { collection, deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
+import { collection, deleteDoc, deleteField, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { deleteObject, ref, uploadBytes } from 'firebase/storage'
 import { db, storage } from '../lib/firebase'
 import { receiptJobIds } from '../lib/receipts'
 import type { Receipt } from '../types'
 import { upload, write } from './write'
 
-export type ReceiptFields = Pick<Receipt, 'store' | 'date' | 'tax' | 'total' | 'items' | 'note'>
+export type ReceiptFields = Pick<Receipt, 'store' | 'date' | 'tax' | 'total' | 'items' | 'note'> & {
+  paidBy: string | null // the employee who paid, for a reimbursement; null when the business paid
+}
 
 // The ID is picked before saving so the photo can be uploaded under it first
 export function newReceiptId() {
@@ -22,17 +24,22 @@ export async function uploadReceiptPhoto(receiptId: string, photo: Blob) {
   return (await upload(uploadBytes(ref(storage, path), photo, { contentType: 'image/jpeg' }))) ? path : null
 }
 
-export function addReceipt(receiptId: string, fields: ReceiptFields, photoPath: string | null) {
+export function addReceipt(receiptId: string, { paidBy, ...fields }: ReceiptFields, photoPath: string | null) {
   return write(setDoc(doc(db, 'receipts', receiptId), {
     ...fields,
+    ...(paidBy ? { paidBy } : {}),
     jobIds: receiptJobIds(fields.items),
     ...(photoPath ? { photoPath } : {}),
     createdAt: serverTimestamp(),
   }))
 }
 
-export function updateReceipt(receiptId: string, fields: ReceiptFields) {
-  return write(updateDoc(doc(db, 'receipts', receiptId), { ...fields, jobIds: receiptJobIds(fields.items) }))
+export function updateReceipt(receiptId: string, { paidBy, ...fields }: ReceiptFields) {
+  return write(updateDoc(doc(db, 'receipts', receiptId), {
+    ...fields,
+    jobIds: receiptJobIds(fields.items),
+    paidBy: paidBy ?? deleteField(),
+  }))
 }
 
 export async function deleteReceipt(receipt: Pick<Receipt, 'id' | 'photoPath'>) {

@@ -1,4 +1,4 @@
-import { doc, getDoc } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore'
 import { getMetadata, ref } from 'firebase/storage'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearEmulator } from '../test/emulatorDb'
@@ -24,7 +24,8 @@ const items: ReceiptItem[] = [
   { name: 'Roller', amount: 15, jobId: 'shop' },
   { name: 'Gloves', amount: 0, jobId: null },
 ]
-const fields: ReceiptFields = { store: 'Hardware Co', date: '2026-10-29', tax: 8, total: 108, items, note: '' }
+const saved = { store: 'Hardware Co', date: '2026-10-29', tax: 8, total: 108, items, note: '' }
+const fields: ReceiptFields = { ...saved, paidBy: null }
 const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' })
 
 beforeEach(clearEmulator)
@@ -35,7 +36,7 @@ describe('receipt service', () => {
     const photoPath = await uploadReceiptPhoto(id, jpeg)
     expect(photoPath).toBe(`receipts/${id}.jpg`)
     expect(await addReceipt(id, fields, photoPath)).toBe(true)
-    expect(await data(`receipts/${id}`)).toMatchObject({ ...fields, jobIds: ['alder', 'shop'], photoPath })
+    expect(await data(`receipts/${id}`)).toMatchObject({ ...saved, jobIds: ['alder', 'shop'], photoPath })
     expect(await photoExists(photoPath!)).toBe(true)
   })
 
@@ -43,6 +44,27 @@ describe('receipt service', () => {
     const id = newReceiptId()
     expect(await addReceipt(id, fields, null)).toBe(true)
     expect(await data(`receipts/${id}`)).not.toHaveProperty('photoPath')
+    expect(await data(`receipts/${id}`)).not.toHaveProperty('paidBy')
+  })
+
+  it('a reimbursement names the employee who paid, and can be switched back to the business', async () => {
+    await setDoc(doc(db, 'employees', 'sam'), { name: 'Sam', hourlyRate: 30, createdAt: serverTimestamp() })
+    const id = newReceiptId()
+    expect(await addReceipt(id, { ...fields, paidBy: 'sam' }, null)).toBe(true)
+    expect(await data(`receipts/${id}`)).toMatchObject({ paidBy: 'sam' })
+    expect(await updateReceipt(id, fields)).toBe(true)
+    expect(await data(`receipts/${id}`)).not.toHaveProperty('paidBy')
+    expect(await updateReceipt(id, { ...fields, paidBy: 'sam' })).toBe(true)
+    expect(await data(`receipts/${id}`)).toMatchObject({ paidBy: 'sam' })
+  })
+
+  it('an employee’s reimbursements can be listed', async () => {
+    await setDoc(doc(db, 'employees', 'sam'), { name: 'Sam', hourlyRate: 30, createdAt: serverTimestamp() })
+    const theirs = newReceiptId()
+    await addReceipt(theirs, { ...fields, paidBy: 'sam' }, null)
+    await addReceipt(newReceiptId(), fields, null)
+    const found = await getDocs(query(collection(db, 'receipts'), where('paidBy', '==', 'sam')))
+    expect(found.docs.map(d => d.id)).toEqual([theirs])
   })
 
   it('re-tagging lines updates the job IDs', async () => {

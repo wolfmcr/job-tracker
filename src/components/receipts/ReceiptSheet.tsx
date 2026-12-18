@@ -1,6 +1,7 @@
 import { CameraIcon, LoaderIcon, PencilIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_JOB_COLOR } from '../../constants/colors'
+import { useEmployee } from '../../hooks/useEmployee'
 import { useJobs } from '../../hooks/useJobs'
 import { useReceiptPhoto } from '../../hooks/useReceipts'
 import { formatDate, formatMoney, todayISO } from '../../lib/format'
@@ -26,6 +27,8 @@ import { PhotoViewer } from './PhotoViewer'
 interface Props {
   // Present when editing a saved receipt
   receipt?: Receipt
+  // For a new receipt: the employee who paid for it, when it's added as a reimbursement
+  paidBy?: string
   onClose: () => void
 }
 
@@ -63,8 +66,11 @@ const jobColor = (job: Job | undefined) => (job ? job.color || DEFAULT_JOB_COLOR
 // Mounted only while open, so each receipt starts from a clean form.
 // The form is built around tagging: items are a plain list you tick, then put on a job from the
 // bar at the bottom. Store, date and totals sit in a summary line; everything is still editable.
-export function ReceiptSheet({ receipt, onClose }: Props) {
+export function ReceiptSheet({ receipt, paidBy: paidByPreset, onClose }: Props) {
   const { jobs } = useJobs()
+  const { employee } = useEmployee()
+  const [paidBy, setPaidBy] = useState<string | null>(receipt ? (receipt.paidBy ?? null) : (paidByPreset ?? null))
+  const newTitle = paidByPreset ? 'Add Reimbursement' : 'Add Receipt'
   const [receiptId] = useState(() => receipt?.id ?? newReceiptId())
   const [stage, setStage] = useState<'pick' | 'reading' | 'form'>(receipt ? 'form' : 'pick')
   const [photo, setPhoto] = useState<NewPhoto | null>(null)
@@ -166,7 +172,7 @@ export function ReceiptSheet({ receipt, onClose }: Props) {
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!valid) return
-    const fields = { store: store.trim(), date, tax: taxValue ?? 0, total: totalValue, items, note: note.trim() }
+    const fields = { store: store.trim(), date, tax: taxValue ?? 0, total: totalValue, items, note: note.trim(), paidBy }
     keepPhoto.current = true
     onClose()
     if (receipt) updateReceipt(receipt.id, fields)
@@ -180,7 +186,7 @@ export function ReceiptSheet({ receipt, onClose }: Props) {
 
   if (stage === 'pick') {
     return (
-      <BottomSheet open onClose={onClose} title="Add Receipt">
+      <BottomSheet open onClose={onClose} title={newTitle}>
         <div className="flex flex-col gap-3">
           <label className="w-full py-4 bg-gray-900 text-white font-semibold rounded-xl text-base flex items-center justify-center gap-2 active:opacity-80">
             <CameraIcon size={20} />
@@ -197,7 +203,7 @@ export function ReceiptSheet({ receipt, onClose }: Props) {
 
   if (stage === 'reading') {
     return (
-      <BottomSheet open onClose={onClose} title="Add Receipt">
+      <BottomSheet open onClose={onClose} title={newTitle}>
         <div role="status" className="flex flex-col items-center gap-3 py-8 text-gray-500">
           {photo && <img src={photo.url} alt="" className="h-32 rounded-lg border border-gray-200 object-cover" />}
           <p className="flex items-center gap-2 text-sm"><LoaderIcon size={16} className="animate-spin" /> Reading receipt…</p>
@@ -210,7 +216,7 @@ export function ReceiptSheet({ receipt, onClose }: Props) {
     <BottomSheet
       open
       onClose={onClose}
-      title={receipt ? 'Receipt' : 'Add Receipt'}
+      title={receipt ? 'Receipt' : newTitle}
       footer={selectedCount > 0 ? <JobBar jobs={jobs} count={selectedCount} onPick={putSelectedOn} onClear={() => setSelected(new Set())} /> : undefined}
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -236,6 +242,15 @@ export function ReceiptSheet({ receipt, onClose }: Props) {
             {detailsOpen ? 'Hide details' : <><PencilIcon size={13} /> Edit</>}
           </button>
         </div>
+
+        {/* Who paid: an employee who paid themselves is owed it back on the Hours tab */}
+        {employee && (
+          <div className="flex items-center gap-2 -mt-1" role="group" aria-label="Paid by">
+            <span className="text-sm text-gray-500 mr-1">Paid by</span>
+            <PaidByPill label="Business" active={paidBy === null} onClick={() => setPaidBy(null)} />
+            <PaidByPill label={employee.name} active={paidBy === employee.id} onClick={() => setPaidBy(employee.id)} />
+          </div>
+        )}
 
         {detailsOpen && (
           <div className="flex flex-col gap-3 p-4 -mt-1 bg-gray-50 rounded-xl">
@@ -441,5 +456,20 @@ function JobSplit({ items, tax, jobs }: { items: ReceiptItem[]; tax: number; job
         )
       })}
     </div>
+  )
+}
+
+function PaidByPill({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`px-3 py-1.5 rounded-full text-sm font-medium border truncate max-w-[45%] ${
+        active ? 'bg-gray-900 border-gray-900 text-white' : 'border-gray-200 text-gray-600 active:bg-gray-50'
+      }`}
+    >
+      {label}
+    </button>
   )
 }

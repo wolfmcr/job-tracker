@@ -1,4 +1,4 @@
-import type { Payment, TimeEntry } from '../types'
+import type { Payment, Receipt, TimeEntry } from '../types'
 import { parseISODate } from './format'
 
 export type Range = 'week' | 'month'
@@ -15,6 +15,7 @@ export interface Bucket {
   rangeLabel: string
   hours: number
   earned: number
+  reimbursed: number
   paid: number
 }
 
@@ -32,7 +33,13 @@ function shiftPeriod(start: Date, range: Range, by: number) {
     : new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7 * by)
 }
 
-export function buildBuckets(timeEntries: TimeEntry[], payments: Payment[], range: Range, now = new Date()): Bucket[] {
+export function buildBuckets(
+  timeEntries: TimeEntry[],
+  payments: Payment[],
+  reimbursements: Receipt[],
+  range: Range,
+  now = new Date(),
+): Bucket[] {
   const current = periodStart(now, range)
   const buckets: Bucket[] = []
   for (let i = PERIOD_COUNT[range] - 1; i >= 0; i--) {
@@ -48,6 +55,7 @@ export function buildBuckets(timeEntries: TimeEntry[], payments: Payment[], rang
         : `${start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${end.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`,
       hours: 0,
       earned: 0,
+      reimbursed: 0,
       paid: 0,
     })
   }
@@ -58,11 +66,15 @@ export function buildBuckets(timeEntries: TimeEntry[], payments: Payment[], rang
     bucket.hours += e.hours
     bucket.earned += cents(e.hours * e.rate)
   }
+  for (const r of reimbursements) {
+    const bucket = byKey.get(periodStart(parseISODate(r.date), range).toDateString())
+    if (bucket) bucket.reimbursed += cents(r.total)
+  }
   for (const p of payments) {
     const bucket = byKey.get(periodStart(parseISODate(p.date), range).toDateString())
     if (bucket) bucket.paid += cents(p.amount)
   }
-  return buckets.map(b => ({ ...b, earned: b.earned / 100, paid: b.paid / 100 }))
+  return buckets.map(b => ({ ...b, earned: b.earned / 100, reimbursed: b.reimbursed / 100, paid: b.paid / 100 }))
 }
 
 // Round the axis max up to a 1/2/5 step so gridlines land on clean numbers
@@ -77,27 +89,32 @@ export function compactMoney(amount: number) {
   return amount >= 1000 ? `$${Number((amount / 1000).toFixed(1))}k` : `$${amount}`
 }
 
-// All-time totals. owedHours is negative when paid ahead, and 0 with no rate set.
-export function summarizeLedger(timeEntries: TimeEntry[], payments: Payment[], hourlyRate: number) {
+// All-time totals. owed is wages plus reimbursements, less payments; negative when paid ahead.
+// Payments pay back reimbursements first, so owedHours is only the wages still owed, in hours at
+// the current rate (negative when paid ahead, and 0 with no rate set).
+export function summarizeLedger(timeEntries: TimeEntry[], payments: Payment[], reimbursements: Receipt[], hourlyRate: number) {
   const totalHours = timeEntries.reduce((sum, e) => sum + e.hours, 0)
   const earnedCents = timeEntries.reduce((sum, e) => sum + cents(e.hours * e.rate), 0)
+  const reimbursedCents = reimbursements.reduce((sum, r) => sum + cents(r.total), 0)
   const paidCents = payments.reduce((sum, p) => sum + cents(p.amount), 0)
-  const earned = earnedCents / 100
-  const paid = paidCents / 100
-  const owed = (earnedCents - paidCents) / 100
-  const owedHours = hourlyRate > 0 ? owed / hourlyRate : 0
-  return { totalHours, earned, paid, owed, owedHours }
+  const paidToWages = paidCents - Math.min(paidCents, Math.max(0, reimbursedCents))
+  const owed = (earnedCents + reimbursedCents - paidCents) / 100
+  const wagesOwed = (earnedCents - paidToWages) / 100
+  const owedHours = hourlyRate > 0 ? wagesOwed / hourlyRate : 0
+  return { totalHours, earned: earnedCents / 100, reimbursed: reimbursedCents / 100, paid: paidCents / 100, owed, owedHours }
 }
 
 export type LedgerRow =
   | { kind: 'hours'; entry: TimeEntry }
   | { kind: 'payment'; entry: Payment }
+  | { kind: 'reimbursement'; entry: Receipt }
 
 // History list: newest date first, then most recently added (pending writes first)
-export function ledgerRows(timeEntries: TimeEntry[], payments: Payment[]): LedgerRow[] {
+export function ledgerRows(timeEntries: TimeEntry[], payments: Payment[], reimbursements: Receipt[] = []): LedgerRow[] {
   const all: LedgerRow[] = [
     ...timeEntries.map(entry => ({ kind: 'hours' as const, entry })),
     ...payments.map(entry => ({ kind: 'payment' as const, entry })),
+    ...reimbursements.map(entry => ({ kind: 'reimbursement' as const, entry })),
   ]
   return all.sort((a, b) =>
     b.entry.date.localeCompare(a.entry.date)

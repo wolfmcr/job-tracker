@@ -2,9 +2,9 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as service from '../services/employeeService'
-import { makeJob } from '../test/fixtures'
+import { makeJob, makeReceipt } from '../test/fixtures'
 import { ts } from '../test/timestamp'
-import type { Employee, Job, TimeEntry, Timer } from '../types'
+import type { Employee, Job, Payment, Receipt, TimeEntry, Timer } from '../types'
 import { HoursScreen } from './HoursScreen'
 
 const MIN = 60_000
@@ -13,14 +13,21 @@ const now = new Date(2026, 10, 16, 15, 0).getTime()
 const state = vi.hoisted(() => ({
   employee: null as Employee | null,
   timeEntries: [] as TimeEntry[],
+  payments: [] as Payment[],
+  reimbursements: [] as Receipt[],
   jobs: [] as Job[],
   archivedJobs: [] as Job[],
 }))
 
 vi.mock('../hooks/useEmployee', () => ({
   useEmployee: () => ({ employee: state.employee, loading: false }),
-  useEmployeeLedger: () => ({ timeEntries: state.timeEntries, payments: [] }),
+  useEmployeeLedger: () => ({ timeEntries: state.timeEntries, payments: state.payments }),
 }))
+vi.mock('../hooks/useReceipts', () => ({
+  useEmployeeReimbursements: () => ({ reimbursements: state.reimbursements, loading: false }),
+  useReceiptPhoto: () => null,
+}))
+vi.mock('../services/receiptService', () => ({ newReceiptId: () => 'new-id', updateReceipt: vi.fn(), addReceipt: vi.fn() }))
 vi.mock('../hooks/useJobs', () => ({
   useJobs: () => ({ jobs: state.jobs, loading: false }),
   useArchivedJobs: () => ({ jobs: state.archivedJobs, loading: false }),
@@ -35,6 +42,8 @@ beforeEach(() => {
   vi.setSystemTime(now)
   vi.clearAllMocks()
   state.timeEntries = []
+  state.payments = []
+  state.reimbursements = []
   state.jobs = []
   state.archivedJobs = []
 })
@@ -134,5 +143,40 @@ describe('HoursScreen job hours', () => {
     state.timeEntries = [entry({ jobHours: { gone: 8 } })]
     setup()
     expect(screen.getByText('Old Barn')).toBeInTheDocument()
+  })
+})
+
+describe('HoursScreen reimbursements', () => {
+  const bought = (fields: Partial<Receipt>) => makeReceipt({ paidBy: 'e', ...fields })
+
+  it('Add reimbursement opens a receipt paid by the employee', async () => {
+    const user = setup()
+    await user.click(screen.getByRole('button', { name: 'Add reimbursement' }))
+    expect(screen.getByText('Add Reimbursement')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Type it in instead' }))
+    expect(screen.getByRole('button', { name: 'Sam' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('what the employee bought is owed back, and paid back before their hours', () => {
+    state.timeEntries = [entry({ id: 'w', hours: 4 })] // 4h × $30 = $120
+    state.reimbursements = [bought({ id: 'r', store: 'Lumber Yard', date: '2026-11-15', total: 80, items: [{ name: 'Studs', amount: 80, jobId: 'alder' }], jobIds: ['alder'] })]
+    state.payments = [{ id: 'p', date: '2026-11-16', amount: 100, note: '', createdAt: ts(0) }]
+    state.jobs = [alder]
+    setup()
+    expect(screen.getByText('$100.00', { selector: 'p' })).toBeInTheDocument() // owed: 120 + 80 − 100
+    expect(screen.getByText('Reimbursed $80.00')).toBeInTheDocument()
+    // The $100 settled the $80 first, so $100 of wages is still owed: 3⅓ of the 4 hours
+    expect(screen.getByRole('img', { name: '0.67 hrs paid of 4 hrs worked' })).toBeInTheDocument()
+    expect(screen.getByText('Reimbursement · Lumber Yard')).toBeInTheDocument()
+    expect(screen.getByText('+$80.00')).toBeInTheDocument()
+    expect(screen.getByText('Alder St')).toBeInTheDocument()
+  })
+
+  it('tapping a reimbursement opens its receipt', async () => {
+    state.reimbursements = [bought({ id: 'r', store: 'Lumber Yard' })]
+    const user = setup()
+    await user.click(screen.getByText('Reimbursement · Lumber Yard'))
+    expect(screen.getByText('Receipt')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
   })
 })

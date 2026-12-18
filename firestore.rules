@@ -168,15 +168,22 @@ service cloud.firestore {
           && data().items is list && data().items.size() <= 100
           && data().jobIds is list && data().jobIds.size() <= 100
           && isText(data().note, 0, 1000)
-          && (!('photoPath' in data()) || data().photoPath == 'receipts/' + receiptId + '.jpg');
+          && (!('photoPath' in data()) || data().photoPath == 'receipts/' + receiptId + '.jpg')
+          && (!('paidBy' in data()) || isEmployee(data().paidBy));
+      }
+
+      // A reimbursement names the employee who paid, who has to exist
+      function isEmployee(employeeId) {
+        return isText(employeeId, 1, 100)
+          && exists(/databases/$(database)/documents/employees/$(employeeId));
       }
 
       allow read, delete: if isAllowed();
       allow create: if isAllowed() && isValidReceipt() && isValidCreate(
-        ['store', 'date', 'tax', 'total', 'items', 'jobIds', 'photoPath', 'note', 'createdAt'],
+        ['store', 'date', 'tax', 'total', 'items', 'jobIds', 'photoPath', 'paidBy', 'note', 'createdAt'],
         ['store', 'date', 'tax', 'total', 'items', 'jobIds', 'note', 'createdAt']);
       allow update: if isAllowed() && isValidReceipt()
-        && onlyChanges(['store', 'date', 'tax', 'total', 'items', 'jobIds', 'photoPath', 'note']);
+        && onlyChanges(['store', 'date', 'tax', 'total', 'items', 'jobIds', 'photoPath', 'paidBy', 'note']);
     }
 
     // Collection-group queries for the Shopping and Tasks tabs. Read only: a write rule here

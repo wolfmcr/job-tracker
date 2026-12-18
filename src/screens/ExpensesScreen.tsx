@@ -8,6 +8,7 @@ import { LoadingSpinner } from '../components/ui/LoadingSpinner'
 import { ScreenHeader } from '../components/ui/ScreenHeader'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { DEFAULT_JOB_COLOR } from '../constants/colors'
+import { useEmployee } from '../hooks/useEmployee'
 import { useArchivedJobs, useJobs } from '../hooks/useJobs'
 import { useReceipts } from '../hooks/useReceipts'
 import { formatDate, formatMoney, parseISODate } from '../lib/format'
@@ -35,6 +36,7 @@ export function ExpensesScreen() {
   const { receipts, loading } = useReceipts()
   const { jobs } = useJobs()
   const { jobs: archivedJobs } = useArchivedJobs()
+  const { employee } = useEmployee()
   const [adding, setAdding] = useState(false)
   const [open, setOpen] = useState<Receipt | null>(null)
 
@@ -67,6 +69,11 @@ export function ExpensesScreen() {
                       const job = allJobs.find(j => j.id === jobId)
                       return job ? <JobBadge key={jobId} name={job.name} color={job.color || DEFAULT_JOB_COLOR} /> : null
                     })}
+                    {receipt.paidBy && (
+                      <span className="inline-block text-xs font-medium px-2 py-0.5 rounded-full mt-1 bg-amber-50 text-amber-700">
+                        Paid by {receipt.paidBy === employee?.id ? employee.name : 'employee'}
+                      </span>
+                    )}
                     {unassigned > 0 && (
                       <span className="inline-block text-xs font-medium px-2 py-0.5 rounded-full mt-1 bg-amber-50 text-amber-700">
                         {unassigned} unassigned
