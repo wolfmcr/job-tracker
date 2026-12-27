@@ -1,4 +1,10 @@
+import { saveRecovered, saveStuck } from '../lib/diagnostics'
+import { restartConnection } from '../lib/reconnect'
 import { showToast } from '../lib/toast'
+
+// A save takes well under a second on a working connection. One still waiting after this is likely
+// stuck on a connection the phone has quietly dropped, so the connection is restarted.
+export const STALL_MS = 5_000
 
 // Long enough for a slow connection; a save still unconfirmed after this means the connection is struggling
 export const SAVE_TIMEOUT_MS = 15_000
@@ -21,21 +27,30 @@ let slowSaves = 0
 export function write(operation: Promise<unknown>): Promise<boolean> {
   return new Promise(resolve => {
     let slow = false
+    const stall = setTimeout(() => void restartConnection('a save is waiting'), STALL_MS)
     const timer = setTimeout(() => {
       slow = true
       slowSaves++
+      saveStuck()
+      void restartConnection('a save is still waiting')
       showToast(SAVE_SLOW)
       resolve(false)
     }, SAVE_TIMEOUT_MS)
+    // Once the last slow save has been answered either way, the connection works again
+    const settled = () => {
+      clearTimeout(stall)
+      clearTimeout(timer)
+      if (!slow || --slowSaves > 0) return false
+      saveRecovered()
+      return true
+    }
     operation.then(
       () => {
-        clearTimeout(timer)
-        if (slow && --slowSaves === 0) showToast(SAVE_LANDED)
+        if (settled()) showToast(SAVE_LANDED)
         resolve(true)
       },
       (error: unknown) => {
-        clearTimeout(timer)
-        if (slow) slowSaves--
+        settled()
         console.error('[write] failed', error)
         showToast(SAVE_FAILED)
         resolve(false)

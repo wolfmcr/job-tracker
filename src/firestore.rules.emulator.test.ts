@@ -405,3 +405,27 @@ describe('receipts', () => {
     })
   })
 })
+
+describe('diagnostics', () => {
+  const report = () => ({ reason: 'save stuck', version: 'abc123', userAgent: 'Phone', network: 'online', events: ['12:00:00.000 x'], createdAt: serverTimestamp() })
+
+  it('anyone signed in can send a report but not read, change or delete one', async () => {
+    const ref = await assertSucceeds(addDoc(collection(alice, 'diagnostics'), report()))
+    await assertFails(getDoc(ref))
+    await assertFails(getDocs(collection(alice, 'diagnostics')))
+    await assertFails(updateDoc(ref, { reason: 'x' }))
+    await assertFails(deleteDoc(ref))
+  })
+
+  it('signed out, nobody can send one', async () => {
+    const db = env.unauthenticatedContext().firestore() as unknown as Firestore
+    await assertFails(addDoc(collection(db, 'diagnostics'), report()))
+  })
+
+  it('reports must have the expected shape and size', async () => {
+    await assertFails(addDoc(collection(alice, 'diagnostics'), { ...report(), extra: 1 }))
+    await assertFails(addDoc(collection(alice, 'diagnostics'), { ...report(), createdAt: Timestamp.fromMillis(1_700_000_000_000) }))
+    await assertFails(addDoc(collection(alice, 'diagnostics'), { ...report(), events: 'x' }))
+    await assertFails(addDoc(collection(alice, 'diagnostics'), { ...report(), events: Array(501).fill('x') }))
+  })
+})

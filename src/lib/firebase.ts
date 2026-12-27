@@ -1,8 +1,9 @@
 import { initializeApp } from 'firebase/app'
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
-import { connectAuthEmulator, getAuth } from 'firebase/auth'
+import { connectAuthEmulator, getAuth, onAuthStateChanged } from 'firebase/auth'
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore'
 import { connectStorageEmulator, getStorage } from 'firebase/storage'
+import { sendPending, startDiagnostics } from './diagnostics'
 import { reconnectOnResume } from './reconnect'
 
 const firebaseConfig = {
@@ -26,9 +27,12 @@ if (recaptchaKey && import.meta.env.VITE_EMULATORS !== 'true') {
 // Online-only: no offline cache, so what's on screen is always what the server has.
 // While offline the app is covered by OfflineOverlay.
 export const db = getFirestore(app)
+startDiagnostics(db)
 reconnectOnResume(db)
 
 export const auth = getAuth(app)
+// A record of a stuck save the app was closed before it could send
+onAuthStateChanged(auth, user => { if (user) void sendPending() })
 
 // Receipt photos
 export const storage = getStorage(app)
