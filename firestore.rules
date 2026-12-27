@@ -186,6 +186,19 @@ service cloud.firestore {
         && onlyChanges(['store', 'date', 'tax', 'total', 'items', 'jobIds', 'photoPath', 'paidBy', 'note']);
     }
 
+    // What the connection was doing when a save got stuck, sent by the app for working out why.
+    // Write-only from the app; read in the Firebase console.
+    match /diagnostics/{reportId} {
+      allow create: if isAllowed()
+        && data().keys().hasOnly(['reason', 'version', 'userAgent', 'network', 'events', 'createdAt'])
+        && data().createdAt == request.time
+        && isText(data().reason, 1, 100)
+        && isText(data().version, 1, 100)
+        && isText(data().userAgent, 0, 300)
+        && isText(data().network, 0, 300)
+        && data().events is list && data().events.size() <= 500;
+    }
+
     // Collection-group queries for the Shopping and Tasks tabs. Read only: a write rule here
     // would bypass the validation above, since any matching rule allows the request.
     match /{path=**}/shoppingItems/{itemId} {
