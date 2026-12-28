@@ -1,4 +1,5 @@
 import { addDoc, collection, deleteDoc, deleteField, doc, serverTimestamp, Timestamp, updateDoc, writeBatch } from 'firebase/firestore'
+import type { JobSplit } from '../lib/jobSplit'
 import { pausedMsAt } from '../lib/timer'
 import { db } from '../lib/firebase'
 import type { Timer } from '../types'
@@ -17,7 +18,9 @@ export function updateEmployee(employeeId: string, name: string, hourlyRate: num
 }
 
 // jobHours: hours given to each job, by job ID; the rest of `hours` is unassigned
-export type JobHours = Record<string, number>
+export type JobHours = JobSplit
+// jobAmounts: dollars given to each job, by job ID; the rest of `amount` is unassigned
+export type JobAmounts = JobSplit
 
 export function addTimeEntry(employeeId: string, date: string, hours: number, rate: number, note: string, jobHours: JobHours = {}) {
   return write(addDoc(collection(db, 'employees', employeeId, 'timeEntries'), {
@@ -38,17 +41,18 @@ export function deleteTimeEntry(employeeId: string, entryId: string) {
   return write(deleteDoc(doc(db, 'employees', employeeId, 'timeEntries', entryId)))
 }
 
-export function addPayment(employeeId: string, date: string, amount: number, note: string) {
+export function addPayment(employeeId: string, date: string, amount: number, note: string, jobAmounts: JobAmounts = {}) {
   return write(addDoc(collection(db, 'employees', employeeId, 'payments'), {
     date,
     amount,
     note,
+    jobAmounts,
     createdAt: serverTimestamp(),
   }))
 }
 
-export function updatePayment(employeeId: string, paymentId: string, date: string, amount: number, note: string) {
-  return write(updateDoc(doc(db, 'employees', employeeId, 'payments', paymentId), { date, amount, note }))
+export function updatePayment(employeeId: string, paymentId: string, date: string, amount: number, note: string, jobAmounts: JobAmounts = {}) {
+  return write(updateDoc(doc(db, 'employees', employeeId, 'payments', paymentId), { date, amount, note, jobAmounts }))
 }
 
 export function deletePayment(employeeId: string, paymentId: string) {

@@ -225,6 +225,20 @@ describe('employees and the ledger', () => {
     await assertFails(addDoc(collection(owner, 'employees/e/payments'), { ...payment, amount: 0 }))
     await assertFails(addDoc(collection(owner, 'employees/e/payments'), { ...payment, amount: -5 }))
   })
+
+  it('payments can give their amount to jobs, made that way or assigned later', async () => {
+    const payment = { date: '2026-10-20', amount: 500, note: '', createdAt: serverTimestamp() }
+    await assertSucceeds(addDoc(collection(owner, 'employees/e/payments'), { ...payment, jobAmounts: { alder: 300, oak: 200 } }))
+    await assertSucceeds(addDoc(collection(owner, 'employees/e/payments'), { ...payment, jobAmounts: {} }))
+    await assertFails(addDoc(collection(owner, 'employees/e/payments'), { ...payment, jobAmounts: ['alder'] }))
+    const tooMany = Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`job${i}`, 1]))
+    await assertFails(addDoc(collection(owner, 'employees/e/payments'), { ...payment, jobAmounts: tooMany }))
+
+    // A payment from before payments could be given to jobs gets them later
+    await seed('employees/e/payments/p', { ...payment, createdAt: past })
+    await assertSucceeds(updateDoc(doc(owner, 'employees/e/payments/p'), { jobAmounts: { alder: 500 } }))
+    await assertFails(updateDoc(doc(owner, 'employees/e/payments/p'), { jobAmounts: 'alder' }))
+  })
 })
 
 describe('receipts', () => {

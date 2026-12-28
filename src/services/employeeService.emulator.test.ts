@@ -80,6 +80,17 @@ describe('employee service', () => {
     expect(await data(`employees/${employeeId}/payments/${paymentId}`)).toBeUndefined()
   })
 
+  it('payments give their amount to jobs when made, and can be reassigned later', async () => {
+    await addEmployee('Sam', 30)
+    const employeeId = await onlyId('employees')
+    expect(await addPayment(employeeId, '2026-12-01', 500, '', { alder: 320.1, oak: 179.9 })).toBe(true)
+    const paymentId = await onlyId(`employees/${employeeId}/payments`)
+    expect(await data(`employees/${employeeId}/payments/${paymentId}`)).toMatchObject({ jobAmounts: { alder: 320.1, oak: 179.9 } })
+    // Saving replaces the whole assignment, so a job taken off is gone rather than left behind
+    expect(await updatePayment(employeeId, paymentId, '2026-12-01', 500, '', { alder: 500 })).toBe(true)
+    expect((await data(`employees/${employeeId}/payments/${paymentId}`))!.jobAmounts).toEqual({ alder: 500 })
+  })
+
   it('starts, pauses, resumes and corrects the timer', async () => {
     await addEmployee('Sam', 30)
     const id = await onlyId('employees')
