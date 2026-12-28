@@ -13,8 +13,10 @@ describe('JobLookSheet', () => {
   it('offers the first letter, then the hand-picked icons in groups', () => {
     open()
     expect(screen.getByRole('button', { name: 'Letter' })).toHaveAttribute('aria-pressed', 'true')
-    for (const group of ['Buildings', 'Trades', 'Rooms', 'Outdoors']) expect(screen.getByRole('region', { name: group })).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Trades' })).getByRole('button', { name: 'paint roller' })).toBeInTheDocument()
+    for (const group of ['Buildings', 'Tools', 'Painting & cleaning', 'Electrical', 'Plumbing & bathrooms', 'Outdoors', 'Animals']) {
+      expect(screen.getByRole('region', { name: group })).toBeInTheDocument()
+    }
+    expect(within(screen.getByRole('region', { name: 'Painting & cleaning' })).getByRole('button', { name: 'paint roller' })).toBeInTheDocument()
   })
 
   it('picking an icon, or the letter, says so', async () => {
@@ -35,10 +37,23 @@ describe('JobLookSheet', () => {
     const results = screen.getByRole('region', { name: 'Search results' })
     await user.click(await within(results).findByRole('button', { name: 'anchor' }, { timeout: 10_000 }))
     expect(onIconChange).toHaveBeenLastCalledWith('anchor')
-    expect(screen.queryByRole('region', { name: 'Trades' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Tools' })).not.toBeInTheDocument()
     await user.clear(search)
-    expect(screen.getByRole('region', { name: 'Trades' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Tools' })).toBeInTheDocument()
   })
+
+  it('shows every icon in the set on request', async () => {
+    const user = userEvent.setup()
+    const { onIconChange } = open()
+    const all = screen.getByRole('region', { name: 'All icons' })
+    expect(within(all).queryByRole('button', { name: 'anchor' })).not.toBeInTheDocument()
+    await user.click(within(all).getByRole('button', { name: 'Show all icons' }))
+    // They're drawn a batch at a time; the last one is near the end of the alphabet. Found by title
+    // rather than role, since role lookups over ~1,900 buttons are slow in the test browser.
+    await user.click(await within(all).findByTitle('zap off', {}, { timeout: 20_000 }))
+    expect(onIconChange).toHaveBeenLastCalledWith('zap-off')
+    expect(all.querySelectorAll('button').length).toBeGreaterThan(1500)
+  }, 40_000)
 
   it('says when nothing matches', async () => {
     const user = userEvent.setup()
