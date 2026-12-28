@@ -121,7 +121,7 @@ describe('JobDetailScreen', () => {
     ]
     render(<JobDetailScreen />)
     expect(screen.getByText('Labour')).toBeInTheDocument()
-    expect(screen.getByText('$290.00')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: '$0.00 paid of $290.00 labour' })).toBeInTheDocument()
     expect(screen.getByText('9 hrs by Sam')).toBeInTheDocument()
     expect(screen.getByText('5 hrs')).toBeInTheDocument()
     expect(screen.getByText('Framing')).toBeInTheDocument()
@@ -149,7 +149,9 @@ describe('JobDetailScreen', () => {
         { id: 'p3', date: '2026-12-05', amount: 900, note: '' },
       ]
       render(<JobDetailScreen />)
-      expect(screen.getByText('$250.50 paid · $49.50 still to pay')).toBeInTheDocument()
+      expect(screen.getByText('Owed', { selector: 'p' })).toBeInTheDocument()
+      expect(screen.getByRole('img', { name: '$250.50 paid of $300.00 labour' })).toBeInTheDocument()
+      expect(screen.getByText('$49.50', { selector: 'p' })).toBeInTheDocument()
       expect(screen.getByText('−$200.50')).toBeInTheDocument()
       expect(screen.getByText('Payment · Week 1')).toBeInTheDocument()
       expect(screen.queryByText('−$900.00')).not.toBeInTheDocument()
@@ -158,11 +160,13 @@ describe('JobDetailScreen', () => {
         expect(newestFirst[i].compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy())
     })
 
-    it('says still to pay for all of it when nothing has been given to the job', () => {
+    it('owes all of it when nothing has been given to the job', () => {
       state.job = { job: makeJob(), loading: false }
       state.timeEntries = hours
       render(<JobDetailScreen />)
-      expect(screen.getByText('$0.00 paid · $300.00 still to pay')).toBeInTheDocument()
+      expect(screen.getByText('Owed', { selector: 'p' })).toBeInTheDocument()
+      expect(screen.getByText('$300.00', { selector: 'p' })).toBeInTheDocument()
+      expect(screen.getByRole('img', { name: '$0.00 paid of $300.00 labour' })).toBeInTheDocument()
     })
 
     it('says paid in full, or paid ahead', () => {
@@ -171,10 +175,12 @@ describe('JobDetailScreen', () => {
       state.payments = [{ id: 'p', date: '2026-12-04', amount: 300, note: '', jobAmounts: { 'job-1': 300 } }]
       const { unmount } = render(<JobDetailScreen />)
       expect(screen.getByText('Paid in full')).toBeInTheDocument()
+      expect(screen.queryByText(/^Owed/)).not.toBeInTheDocument()
       unmount()
       state.payments = [{ id: 'p', date: '2026-12-04', amount: 320, note: '', jobAmounts: { 'job-1': 320 } }]
       render(<JobDetailScreen />)
-      expect(screen.getByText('$320.00 paid · $20.00 paid ahead')).toBeInTheDocument()
+      expect(screen.getByText('Paid ahead')).toBeInTheDocument()
+      expect(screen.getByText('$20.00', { selector: 'p' })).toBeInTheDocument()
     })
 
     it('shows the section for a job that only has payments', () => {
@@ -182,7 +188,8 @@ describe('JobDetailScreen', () => {
       state.payments = [{ id: 'p', date: '2026-12-04', amount: 100, note: '', jobAmounts: { 'job-1': 100 } }]
       render(<JobDetailScreen />)
       expect(screen.getByText('Labour')).toBeInTheDocument()
-      expect(screen.getByText('$100.00 paid · $100.00 paid ahead')).toBeInTheDocument()
+      expect(screen.getByText('Paid ahead')).toBeInTheDocument()
+      expect(screen.getByRole('img', { name: '$100.00 paid of $0.00 labour' })).toBeInTheDocument()
       expect(screen.queryByText(/by Sam/)).not.toBeInTheDocument()
     })
   })

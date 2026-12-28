@@ -1,7 +1,7 @@
 import { BanknoteIcon, ClockIcon, PencilIcon, ReceiptIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { EmployeeForm } from '../components/hours/EmployeeForm'
-import { HoursPaidBar } from '../components/hours/HoursPaidBar'
+import { PaidBar } from '../components/hours/PaidBar'
 import { LedgerChart } from '../components/hours/LedgerChart'
 import { LedgerEntrySheet } from '../components/hours/LedgerEntrySheet'
 import { TimerCard } from '../components/hours/TimerCard'
@@ -115,7 +115,9 @@ function EmployeeLedger({ employee }: { employee: Employee }) {
           {employee.hourlyRate > 0 && owed < 0 && (
             <p className="text-sm text-gray-500 mt-0.5">≈ {formatHours(-owedHours)} at current rate</p>
           )}
-          {employee.hourlyRate > 0 && totalHours > 0 && <HoursPaidBar worked={totalHours} owedHours={owedHours} />}
+          {employee.hourlyRate > 0 && totalHours > 0 && (
+            <PaidBar total={totalHours} paid={totalHours - Math.max(0, Math.min(totalHours, owedHours))} format={formatHours} totalLabel="worked" />
+          )}
           <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-xs text-gray-400">
             <span>{formatHours(totalHours)} total</span>
             <span>Earned {formatMoney(earned)}</span>

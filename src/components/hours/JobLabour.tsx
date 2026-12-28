@@ -3,6 +3,7 @@ import { useEmployee, useEmployeeLedger } from '../../hooks/useEmployee'
 import { formatDate, formatHours, formatMoney } from '../../lib/format'
 import { jobLabour, jobPayments, type JobLabourEntry, type JobPaymentEntry } from '../../lib/jobSplit'
 import { SectionHeader } from '../ui/SectionHeader'
+import { PaidBar } from './PaidBar'
 
 interface Props {
   jobId: string
@@ -12,15 +13,6 @@ interface Props {
 type Row = { kind: 'hours'; date: string; item: JobLabourEntry } | { kind: 'payment'; date: string; item: JobPaymentEntry }
 
 const cents = (dollars: number) => Math.round(dollars * 100)
-
-// What's been paid toward the job's labour, and what's left. Only payments given to this job count.
-function paidSummary(cost: number, paid: number) {
-  const left = (cents(cost) - cents(paid)) / 100
-  if (left === 0) return paid > 0 ? 'Paid in full' : null
-  return left > 0
-    ? `${formatMoney(paid)} paid · ${formatMoney(left)} still to pay`
-    : `${formatMoney(paid)} paid · ${formatMoney(-left)} paid ahead`
-}
 
 // The employee's hours given to this job, each at the rate it was logged at, and the payments given
 // to it. Both are given to jobs on the Hours tab.
@@ -36,14 +28,19 @@ export function JobLabour({ jobId, color }: Props) {
     ...entries.map(item => ({ kind: 'hours' as const, date: item.entry.date, item })),
     ...paidEntries.map(item => ({ kind: 'payment' as const, date: item.payment.date, item })),
   ].sort((a, b) => b.date.localeCompare(a.date))
-  const summary = paidSummary(cost, paid)
+  // Only payments given to this job count toward it
+  const left = (cents(cost) - cents(paid)) / 100
 
   return (
     <div className="mt-4">
       <SectionHeader title="Labour" color={color} action={<span className="text-sm font-semibold text-gray-700">{formatMoney(cost)}</span>} />
-      <div className="px-4 pt-3 text-sm text-gray-500">
-        {hours > 0 && <p>{formatHours(hours)} by {employee?.name}</p>}
-        {summary && <p>{summary}</p>}
+      <div className="mx-4 mt-3 mb-1 px-4 py-4 rounded-2xl bg-gray-50 border border-gray-100">
+        <p className="text-xs font-bold uppercase tracking-widest text-gray-400">
+          {left > 0 ? 'Owed' : left < 0 ? 'Paid ahead' : 'Paid in full'}
+        </p>
+        <p className="text-3xl font-bold text-gray-900 mt-1">{formatMoney(left === 0 ? paid : Math.abs(left))}</p>
+        <PaidBar total={cost} paid={paid} format={formatMoney} totalLabel="labour" />
+        {hours > 0 && <p className="mt-3 text-xs text-gray-400">{formatHours(hours)} by {employee?.name}</p>}
       </div>
       <div className="px-4">
         {rows.map(row => row.kind === 'hours' ? (
