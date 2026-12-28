@@ -129,7 +129,7 @@ describe('LedgerEntrySheet', () => {
     })
 
     it('won’t save more hours given to jobs than were worked', async () => {
-      const { onSave, user } = setup({ jobs, initial: { date: '2026-10-01', value: 8, note: '', jobHours: { alder: 5, oak: 3 } } })
+      const { onSave, user } = setup({ jobs, initial: { date: '2026-10-01', value: 8, note: '', split: { alder: 5, oak: 3 } } })
       await user.clear(hours())
       await user.type(hours(), '6')
       expect(screen.getByText('That’s 2 hrs more than the hours worked')).toBeInTheDocument()
@@ -148,15 +148,78 @@ describe('LedgerEntrySheet', () => {
     })
 
     it('only offers archived jobs on a line that already has one', async () => {
-      const { user } = setup({ jobs, initial: { date: '2026-10-01', value: 8, note: '', jobHours: { barn: 8 } } })
+      const { user } = setup({ jobs, initial: { date: '2026-10-01', value: 8, note: '', split: { barn: 8 } } })
       expect(job(1)).toHaveDisplayValue('Old Barn')
       await user.click(screen.getByRole('button', { name: 'Add job' }))
       expect(screen.getAllByRole('option', { name: 'Old Barn' })).toHaveLength(1)
     })
 
-    it('payments have no jobs', () => {
-      setup({ jobs, kind: 'payment' })
-      expect(screen.queryByRole('button', { name: 'Add job' })).not.toBeInTheDocument()
+  })
+
+  describe('giving payments to jobs', () => {
+    const jobs = [
+      makeJob({ id: 'alder', name: 'Alder St' }),
+      makeJob({ id: 'oak', name: 'Oak Ave' }),
+    ]
+    const amount = () => screen.getByRole('textbox', { name: 'Amount ($)' })
+    const job = (n: number) => screen.getByRole('combobox', { name: `Job ${n}` })
+    const jobAmount = (n: number) => screen.getByRole('textbox', { name: `Amount for job ${n}` })
+
+    it('splits a payment across jobs, each new line starting with what’s left', async () => {
+      const { onSave, user } = setup({ jobs, kind: 'payment' })
+      await user.type(amount(), '500')
+      await user.click(screen.getByRole('button', { name: 'Add job' }))
+      expect(jobAmount(1)).toHaveValue('500')
+      await user.selectOptions(job(1), 'Alder St')
+      await user.clear(jobAmount(1))
+      await user.type(jobAmount(1), '320.10')
+      expect(screen.getByText('$179.90 not given to a job')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Add job' }))
+      expect(jobAmount(2)).toHaveValue('179.9')
+      await user.selectOptions(job(2), 'Oak Ave')
+      expect(screen.getByText('All of it given to jobs')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Add Payment' }))
+      expect(onSave).toHaveBeenCalledWith('2026-10-22', 500, '', { alder: 320.1, oak: 179.9 })
+    })
+
+    it('can leave some of a payment unassigned', async () => {
+      const { onSave, user } = setup({ jobs, kind: 'payment' })
+      await user.type(amount(), '250')
+      await user.click(screen.getByRole('button', { name: 'Add job' }))
+      await user.selectOptions(job(1), 'Oak Ave')
+      await user.clear(jobAmount(1))
+      await user.type(jobAmount(1), '100')
+      await user.click(screen.getByRole('button', { name: 'Add Payment' }))
+      expect(onSave).toHaveBeenCalledWith('2026-10-22', 250, '', { oak: 100 })
+    })
+
+    it('a payment without jobs saves an empty split', async () => {
+      const { onSave, user } = setup({ jobs, kind: 'payment' })
+      await user.type(amount(), '250')
+      await user.click(screen.getByRole('button', { name: 'Add Payment' }))
+      expect(onSave).toHaveBeenCalledWith('2026-10-22', 250, '', {})
+    })
+
+    it('edits a payment’s split, and won’t save more given to jobs than was paid', async () => {
+      const { onSave, user } = setup({ jobs, kind: 'payment', initial: { date: '2026-10-01', value: 500, note: 'Week', split: { alder: 300, oak: 200 } } })
+      expect(job(1)).toHaveDisplayValue('Alder St')
+      expect(jobAmount(2)).toHaveValue('200')
+      await user.clear(amount())
+      await user.type(amount(), '450')
+      expect(screen.getByText('That’s $50.00 more than the payment')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+      await user.clear(jobAmount(2))
+      await user.type(jobAmount(2), '150')
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      expect(onSave).toHaveBeenCalledWith('2026-10-01', 450, 'Week', { alder: 300, oak: 150 })
+    })
+
+    it('won’t save a line with an amount but no job picked', async () => {
+      const { user } = setup({ jobs, kind: 'payment' })
+      await user.type(amount(), '250')
+      await user.click(screen.getByRole('button', { name: 'Add job' }))
+      expect(screen.getByText('Pick a job and an amount for each line, or remove it')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Add Payment' })).toBeDisabled()
     })
   })
 })

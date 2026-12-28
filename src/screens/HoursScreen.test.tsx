@@ -146,6 +146,47 @@ describe('HoursScreen job hours', () => {
   })
 })
 
+describe('HoursScreen payments to jobs', () => {
+  const payment = (fields: Partial<Payment>): Payment => ({ id: 'p', date: '2026-11-16', amount: 500, note: '', createdAt: ts(0), ...fields })
+
+  it('Add payment gives the payment to jobs', async () => {
+    state.jobs = [alder, oak]
+    const user = setup()
+    await user.click(screen.getByRole('button', { name: 'Add payment' }))
+    await user.type(screen.getByRole('textbox', { name: 'Amount ($)' }), '400')
+    await user.click(screen.getByRole('button', { name: 'Add job' }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Job 1' }), 'Oak Ave')
+    await user.click(screen.getByRole('button', { name: 'Add Payment' }))
+    expect(service.addPayment).toHaveBeenCalledWith('e', '2026-11-16', 400, '', { oak: 400 })
+  })
+
+  it('history shows which jobs each payment went to, and what’s still unassigned', () => {
+    state.jobs = [alder, oak]
+    state.payments = [
+      payment({ id: 'split', jobAmounts: { alder: 300, oak: 150.5 } }),
+      payment({ id: 'old', date: '2026-11-10', amount: 200 }),
+    ]
+    setup()
+    expect(screen.getByText('Alder St')).toBeInTheDocument()
+    expect(screen.getByText('$300.00')).toBeInTheDocument()
+    expect(screen.getByText('$150.50')).toBeInTheDocument()
+    expect(screen.getByText('$49.50 no job')).toBeInTheDocument()
+    expect(screen.getByText('No job yet')).toBeInTheDocument()
+  })
+
+  it('gives an older payment to a job later, by editing it', async () => {
+    state.jobs = [alder]
+    state.payments = [payment({ id: 'old', note: 'Week' })]
+    const user = setup()
+    await user.click(screen.getByText('No job yet'))
+    await user.click(screen.getByRole('button', { name: 'Add job' }))
+    expect(screen.getByRole('textbox', { name: 'Amount for job 1' })).toHaveValue('500')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Job 1' }), 'Alder St')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(service.updatePayment).toHaveBeenCalledWith('e', 'old', '2026-11-16', 500, 'Week', { alder: 500 })
+  })
+})
+
 describe('HoursScreen reimbursements', () => {
   const bought = (fields: Partial<Receipt>) => makeReceipt({ paidBy: 'e', ...fields })
 

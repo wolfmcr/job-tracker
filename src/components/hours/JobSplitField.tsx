@@ -1,35 +1,44 @@
 import { PlusIcon, XIcon } from 'lucide-react'
-import { formatHours } from '../../lib/format'
-import { jobHoursFromRows, unassignedHours, type JobHoursRow } from '../../lib/jobHours'
+import { formatHours, formatMoney } from '../../lib/format'
+import { splitFromRows, unassigned as unassignedOf, type JobSplitRow } from '../../lib/jobSplit'
 import type { Job } from '../../types'
 import { FieldLabel } from '../ui/Field'
 import { JobIcon } from '../ui/JobIcon'
 
 export type JobOption = Pick<Job, 'id' | 'name' | 'color' | 'icon' | 'isArchived'>
 
+export type SplitUnit = 'hours' | 'money'
+
 interface Props {
-  rows: JobHoursRow[]
-  onChange: (rows: JobHoursRow[]) => void
+  rows: JobSplitRow[]
+  onChange: (rows: JobSplitRow[]) => void
   jobs: JobOption[]
-  // The entry's hours, or null while what's typed isn't a number yet
-  hoursWorked: number | null
+  unit: SplitUnit
+  // The entry's hours or the payment's amount, or null while what's typed isn't a number yet
+  whole: number | null
 }
 
 const inputClass = 'px-3 py-3 border border-gray-300 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-blue-500'
 
-// Splits an entry's hours across jobs. Hours not given to a job stay unassigned, and can be given
-// out later by editing the entry.
-export function JobHoursField({ rows, onChange, jobs, hoursWorked }: Props) {
-  const unassigned = hoursWorked === null ? null : unassignedHours({ hours: hoursWorked, jobHours: jobHoursFromRows(rows) })
+const WORDS: Record<SplitUnit, { placeholder: string; label: string; format: (value: number) => string; whole: string; done: string }> = {
+  hours: { placeholder: 'hrs', label: 'Hours', format: formatHours, whole: 'the hours worked', done: 'All hours given to jobs' },
+  money: { placeholder: '$', label: 'Amount', format: formatMoney, whole: 'the payment', done: 'All of it given to jobs' },
+}
 
-  function update(index: number, change: Partial<JobHoursRow>) {
+// Splits an entry's hours, or a payment's amount, across jobs. What isn't given to a job stays
+// unassigned, and can be given out later by editing.
+export function JobSplitField({ rows, onChange, jobs, unit, whole }: Props) {
+  const words = WORDS[unit]
+  const unassigned = whole === null ? null : unassignedOf(whole, splitFromRows(rows))
+
+  function update(index: number, change: Partial<JobSplitRow>) {
     onChange(rows.map((row, i) => (i === index ? { ...row, ...change } : row)))
   }
 
   function add() {
-    // A new row starts with whatever's left, so a day at one job is: Add job, pick it, done
+    // A new row starts with whatever's left, so all of it to one job is: Add job, pick it, done
     const left = unassigned !== null && unassigned > 0 ? String(unassigned) : ''
-    onChange([...rows, { jobId: '', hours: left }])
+    onChange([...rows, { jobId: '', value: left }])
   }
 
   return (
@@ -37,7 +46,7 @@ export function JobHoursField({ rows, onChange, jobs, hoursWorked }: Props) {
       <FieldLabel>Jobs</FieldLabel>
       {rows.map((row, i) => {
         const job = jobs.find(j => j.id === row.jobId)
-        // Archived jobs can't be picked, but one an entry already has stays shown
+        // Archived jobs can't be picked, but one already given some stays shown
         const options = jobs.filter(j => !j.isArchived || j.id === row.jobId)
         return (
           <div key={i} className="flex items-center gap-2">
@@ -54,11 +63,11 @@ export function JobHoursField({ rows, onChange, jobs, hoursWorked }: Props) {
             <input
               type="text"
               inputMode="decimal"
-              aria-label={`Hours for job ${i + 1}`}
-              placeholder="hrs"
-              value={row.hours}
-              onChange={e => update(i, { hours: e.target.value.replace(/[^\d.]/g, '') })}
-              className={`${inputClass} w-20 shrink-0`}
+              aria-label={`${words.label} for job ${i + 1}`}
+              placeholder={words.placeholder}
+              value={row.value}
+              onChange={e => update(i, { value: e.target.value.replace(/[^\d.]/g, '') })}
+              className={`${inputClass} w-24 shrink-0`}
             />
             <button
               type="button"
@@ -81,10 +90,10 @@ export function JobHoursField({ rows, onChange, jobs, hoursWorked }: Props) {
       </button>
       {unassigned !== null && rows.length > 0 && (
         unassigned < 0
-          ? <p className="text-sm text-red-600">That’s {formatHours(-unassigned)} more than the hours worked</p>
+          ? <p className="text-sm text-red-600">That’s {words.format(-unassigned)} more than {words.whole}</p>
           : unassigned > 0
-            ? <p className="text-sm text-amber-600">{formatHours(unassigned)} not given to a job</p>
-            : <p className="text-sm text-gray-500">All hours given to jobs</p>
+            ? <p className="text-sm text-amber-600">{words.format(unassigned)} not given to a job</p>
+            : <p className="text-sm text-gray-500">{words.done}</p>
       )}
     </div>
   )

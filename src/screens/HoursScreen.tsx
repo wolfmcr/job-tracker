@@ -15,7 +15,7 @@ import { useEmployee, useEmployeeLedger } from '../hooks/useEmployee'
 import { useArchivedJobs, useJobs } from '../hooks/useJobs'
 import { useEmployeeReimbursements } from '../hooks/useReceipts'
 import { formatDate, formatHours, formatMoney } from '../lib/format'
-import { unassignedHours } from '../lib/jobHours'
+import { unassigned as unassignedOf, type JobSplit } from '../lib/jobSplit'
 import { ledgerRows, summarizeLedger, type LedgerRow } from '../lib/ledger'
 import { elapsedMs, formatElapsed, sessionDate, sessionHours } from '../lib/timer'
 import {
@@ -34,8 +34,8 @@ import {
   updatePayment,
   updateTimeEntry,
 } from '../services/employeeService'
-import type { Employee, Receipt, TimeEntry } from '../types'
-import type { JobOption } from '../components/hours/JobHoursField'
+import type { Employee, Receipt } from '../types'
+import type { JobOption, SplitUnit } from '../components/hours/JobSplitField'
 import { JobIcon } from '../components/ui/JobIcon'
 
 export function HoursScreen() {
@@ -88,8 +88,8 @@ function EmployeeLedger({ employee }: { employee: Employee }) {
   const editingInitial = useMemo(() => {
     if (!editing) return undefined
     return editing.kind === 'hours'
-      ? { date: editing.entry.date, value: editing.entry.hours, note: editing.entry.note, rate: editing.entry.rate, jobHours: editing.entry.jobHours }
-      : { date: editing.entry.date, value: editing.entry.amount, note: editing.entry.note }
+      ? { date: editing.entry.date, value: editing.entry.hours, note: editing.entry.note, rate: editing.entry.rate, split: editing.entry.jobHours }
+      : { date: editing.entry.date, value: editing.entry.amount, note: editing.entry.note, split: editing.entry.jobAmounts }
   }, [editing])
 
   return (
@@ -189,7 +189,8 @@ function EmployeeLedger({ employee }: { employee: Employee }) {
               ) : (
                 row.entry.note && <p className="text-sm text-gray-400 truncate">{row.entry.note}</p>
               )}
-              {row.kind === 'hours' && jobs.length > 0 && <EntryJobs entry={row.entry} jobs={jobs} />}
+              {row.kind === 'hours' && jobs.length > 0 && <JobTags whole={row.entry.hours} split={row.entry.jobHours} unit="hours" jobs={jobs} />}
+              {row.kind === 'payment' && jobs.length > 0 && <JobTags whole={row.entry.amount} split={row.entry.jobAmounts} unit="money" jobs={jobs} />}
             </div>
             {row.kind === 'hours' && (
               <div className="text-right shrink-0">
@@ -242,7 +243,8 @@ function EmployeeLedger({ employee }: { employee: Employee }) {
         open={addPaymentOpen}
         onClose={() => setAddPaymentOpen(false)}
         kind="payment"
-        onSave={(date, amount, note) => addPayment(employee.id, date, amount, note)}
+        jobs={jobs}
+        onSave={(date, amount, note, jobAmounts) => addPayment(employee.id, date, amount, note, jobAmounts)}
       />
       <LedgerEntrySheet
         open={!!editing}
@@ -250,10 +252,10 @@ function EmployeeLedger({ employee }: { employee: Employee }) {
         kind={editing?.kind ?? 'hours'}
         initial={editingInitial}
         jobs={jobs}
-        onSave={(date, value, note, jobHours) => {
+        onSave={(date, value, note, split) => {
           if (!editing) return
-          if (editing.kind === 'hours') updateTimeEntry(employee.id, editing.entry.id, date, value, note, jobHours)
-          else updatePayment(employee.id, editing.entry.id, date, value, note)
+          if (editing.kind === 'hours') updateTimeEntry(employee.id, editing.entry.id, date, value, note, split)
+          else updatePayment(employee.id, editing.entry.id, date, value, note, split)
         }}
         onDelete={() => {
           if (!editing) return
@@ -291,24 +293,25 @@ function ReceiptJobs({ receipt, jobs }: { receipt: Receipt; jobs: JobOption[] })
   )
 }
 
-// Which jobs an entry's hours went to, and how much is still to be given out
-function EntryJobs({ entry, jobs }: { entry: TimeEntry; jobs: JobOption[] }) {
-  const given = Object.entries(entry.jobHours ?? {})
-  const unassigned = unassignedHours(entry)
+// Which jobs an entry's hours or a payment's dollars went to, and how much is still to be given out
+function JobTags({ whole, split, unit, jobs }: { whole: number; split: JobSplit | undefined; unit: SplitUnit; jobs: JobOption[] }) {
+  const given = Object.entries(split ?? {})
+  const unassigned = unassignedOf(whole, split)
+  const short = (value: number) => (unit === 'hours' ? `${Number(value.toFixed(2))}h` : formatMoney(value))
   return (
     <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5 text-sm">
-      {given.map(([jobId, hours]) => {
+      {given.map(([jobId, value]) => {
         const job = jobs.find(j => j.id === jobId)
         return (
           <span key={jobId} className="flex items-center gap-1.5 text-gray-500 min-w-0">
             <JobIcon job={job ?? { name: '?' }} size="sm" />
             <span className="truncate">{job?.name ?? 'Unknown job'}</span>
-            <span className="shrink-0 tabular-nums">{Number(hours.toFixed(2))}h</span>
+            <span className="shrink-0 tabular-nums">{short(value)}</span>
           </span>
         )
       })}
       {unassigned > 0 && (
-        <span className="text-amber-600">{given.length === 0 ? 'No job yet' : `${Number(unassigned.toFixed(2))}h no job`}</span>
+        <span className="text-amber-600">{given.length === 0 ? 'No job yet' : `${short(unassigned)} no job`}</span>
       )}
     </div>
   )

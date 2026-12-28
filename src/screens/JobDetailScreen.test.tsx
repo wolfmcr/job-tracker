@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { formatDate } from '../lib/format'
 import { makeJob, makeReceipt, makeShoppingItem, makeTask } from '../test/fixtures'
 import type { Job } from '../types'
 import { JobDetailScreen } from './JobDetailScreen'
@@ -10,6 +11,7 @@ const state = vi.hoisted(() => ({
   tasks: [] as unknown[],
   receipts: [] as unknown[],
   timeEntries: [] as unknown[],
+  payments: [] as unknown[],
   navigate: vi.fn(),
 }))
 
@@ -28,7 +30,7 @@ vi.mock('../hooks/useReceipts', () => ({
 }))
 vi.mock('../hooks/useEmployee', () => ({
   useEmployee: () => ({ employee: { id: 'e', name: 'Sam' }, loading: false }),
-  useEmployeeLedger: () => ({ timeEntries: state.timeEntries, payments: [] }),
+  useEmployeeLedger: () => ({ timeEntries: state.timeEntries, payments: state.payments }),
 }))
 vi.mock('../services/jobService', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
@@ -41,6 +43,7 @@ beforeEach(() => {
   state.tasks = []
   state.receipts = []
   state.timeEntries = []
+  state.payments = []
 })
 
 describe('JobDetailScreen', () => {
@@ -124,9 +127,63 @@ describe('JobDetailScreen', () => {
     expect(screen.getByText('Framing')).toBeInTheDocument()
   })
 
-  it('has no Labour section when no hours were given to the job', () => {
+  it('has no Labour section when no hours or payments were given to the job', () => {
     state.job = { job: makeJob(), loading: false }
+    state.payments = [{ id: 'p', date: '2026-12-04', amount: 100, note: '', jobAmounts: { other: 100 } }]
     render(<JobDetailScreen />)
     expect(screen.queryByText('Labour')).not.toBeInTheDocument()
+  })
+
+  describe('payments given to the job', () => {
+    const hours = [
+      { id: 'a', date: '2026-12-01', hours: 8, rate: 30, note: '', jobHours: { 'job-1': 8 } },
+      { id: 'b', date: '2026-12-03', hours: 4, rate: 30, note: '', jobHours: { 'job-1': 2 } },
+    ]
+
+    it('shows what’s been paid and what’s still to pay, with the payments among the hours', () => {
+      state.job = { job: makeJob(), loading: false }
+      state.timeEntries = hours
+      state.payments = [
+        { id: 'p1', date: '2026-12-02', amount: 500, note: 'Week 1', jobAmounts: { 'job-1': 200.5, other: 299.5 } },
+        { id: 'p2', date: '2026-12-04', amount: 50, note: '', jobAmounts: { 'job-1': 50 } },
+        { id: 'p3', date: '2026-12-05', amount: 900, note: '' },
+      ]
+      render(<JobDetailScreen />)
+      expect(screen.getByText('$250.50 paid · $49.50 still to pay')).toBeInTheDocument()
+      expect(screen.getByText('−$200.50')).toBeInTheDocument()
+      expect(screen.getByText('Payment · Week 1')).toBeInTheDocument()
+      expect(screen.queryByText('−$900.00')).not.toBeInTheDocument()
+      const newestFirst = ['2026-12-04', '2026-12-03', '2026-12-02', '2026-12-01'].map(d => screen.getByText(formatDate(d)))
+      newestFirst.slice(1).forEach((row, i) =>
+        expect(newestFirst[i].compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy())
+    })
+
+    it('says still to pay for all of it when nothing has been given to the job', () => {
+      state.job = { job: makeJob(), loading: false }
+      state.timeEntries = hours
+      render(<JobDetailScreen />)
+      expect(screen.getByText('$0.00 paid · $300.00 still to pay')).toBeInTheDocument()
+    })
+
+    it('says paid in full, or paid ahead', () => {
+      state.job = { job: makeJob(), loading: false }
+      state.timeEntries = hours
+      state.payments = [{ id: 'p', date: '2026-12-04', amount: 300, note: '', jobAmounts: { 'job-1': 300 } }]
+      const { unmount } = render(<JobDetailScreen />)
+      expect(screen.getByText('Paid in full')).toBeInTheDocument()
+      unmount()
+      state.payments = [{ id: 'p', date: '2026-12-04', amount: 320, note: '', jobAmounts: { 'job-1': 320 } }]
+      render(<JobDetailScreen />)
+      expect(screen.getByText('$320.00 paid · $20.00 paid ahead')).toBeInTheDocument()
+    })
+
+    it('shows the section for a job that only has payments', () => {
+      state.job = { job: makeJob(), loading: false }
+      state.payments = [{ id: 'p', date: '2026-12-04', amount: 100, note: '', jobAmounts: { 'job-1': 100 } }]
+      render(<JobDetailScreen />)
+      expect(screen.getByText('Labour')).toBeInTheDocument()
+      expect(screen.getByText('$100.00 paid · $100.00 paid ahead')).toBeInTheDocument()
+      expect(screen.queryByText(/by Sam/)).not.toBeInTheDocument()
+    })
   })
 })

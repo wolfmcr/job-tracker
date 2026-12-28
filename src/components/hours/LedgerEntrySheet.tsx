@@ -1,25 +1,25 @@
 import { useState } from 'react'
 import { useOnOpen } from '../../hooks/useOnOpen'
 import { formatMoney, todayISO } from '../../lib/format'
-import { jobHoursFromRows, rowsFromJobHours, unassignedHours, type JobHoursRow } from '../../lib/jobHours'
+import { rowsFromSplit, splitFromRows, unassigned, type JobSplit, type JobSplitRow } from '../../lib/jobSplit'
 import { BottomSheet } from '../ui/BottomSheet'
 import { DeleteButton } from '../ui/DeleteButton'
 import { Field } from '../ui/Field'
 import { SubmitButton } from '../ui/SubmitButton'
-import { JobHoursField, type JobOption } from './JobHoursField'
+import { JobSplitField, type JobOption } from './JobSplitField'
 
 interface Props {
   open: boolean
   onClose: () => void
   kind: 'hours' | 'payment'
-  // Present when editing an existing entry
-  initial?: { date: string; value: number; note: string; rate?: number; jobHours?: Record<string, number> }
+  // Present when editing an existing entry. split: its hours or dollars given to each job.
+  initial?: { date: string; value: number; note: string; rate?: number; split?: JobSplit }
   // Present when logging a timed session: fills in the form, but it's still a new entry
   prefill?: { date: string; value: number; detail?: string }
-  // Hours only: the jobs its hours can be given to (archived ones only show if already given hours)
+  // The jobs its hours or amount can be given to (archived ones only show if already given some)
   jobs?: JobOption[]
-  // jobHours is always {} for a payment
-  onSave: (date: string, value: number, note: string, jobHours: Record<string, number>) => void
+  // split: hours given to each job for hours, dollars for a payment
+  onSave: (date: string, value: number, note: string, split: JobSplit) => void
   onDelete?: () => void
   onDiscard?: () => void
 }
@@ -30,27 +30,27 @@ export function LedgerEntrySheet({ open, onClose, kind, initial, prefill, jobs =
   const [date, setDate] = useState(todayISO())
   const [value, setValue] = useState('')
   const [note, setNote] = useState('')
-  const [jobRows, setJobRows] = useState<JobHoursRow[]>([])
+  const [jobRows, setJobRows] = useState<JobSplitRow[]>([])
 
   useOnOpen(open, () => {
     const filled = initial ?? prefill
     setDate(filled?.date ?? todayISO())
     setValue(filled ? String(filled.value) : '')
     setNote(initial?.note ?? '')
-    setJobRows(rowsFromJobHours(initial?.jobHours))
+    setJobRows(rowsFromSplit(initial?.split))
   })
 
   const parsed = Number(value)
   const valueValid = value.trim() !== '' && Number.isFinite(parsed) && parsed > 0
   const isHours = kind === 'hours'
-  const jobHours = isHours ? jobHoursFromRows(jobRows) : {}
-  // A line left completely blank is ignored; otherwise it needs both a job and some hours
-  const incompleteRow = isHours && jobRows.some(row => {
-    if (row.jobId === '' && row.hours === '') return false
-    const hours = Number(row.hours)
-    return row.jobId === '' || !Number.isFinite(hours) || hours <= 0
+  const split = splitFromRows(jobRows)
+  // A line left completely blank is ignored; otherwise it needs both a job and something given
+  const incompleteRow = jobRows.some(row => {
+    if (row.jobId === '' && row.value === '') return false
+    const given = Number(row.value)
+    return row.jobId === '' || !Number.isFinite(given) || given <= 0
   })
-  const overAssigned = isHours && valueValid && unassignedHours({ hours: parsed, jobHours }) < 0
+  const overAssigned = valueValid && unassigned(parsed, split) < 0
   const valid = valueValid && !!date && !incompleteRow && !overAssigned
   const title = initial
     ? (isHours ? 'Edit Hours' : 'Edit Payment')
@@ -59,7 +59,7 @@ export function LedgerEntrySheet({ open, onClose, kind, initial, prefill, jobs =
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!valid) return
-    onSave(date, parsed, note.trim(), jobHours)
+    onSave(date, parsed, note.trim(), split)
     onClose()
   }
 
@@ -108,10 +108,12 @@ export function LedgerEntrySheet({ open, onClose, kind, initial, prefill, jobs =
         {isHours && initial?.rate !== undefined && (
           <p className="text-sm text-gray-400 -mt-1">Logged at {formatMoney(initial.rate)}/hr</p>
         )}
-        {isHours && jobs.length > 0 && (
+        {jobs.length > 0 && (
           <>
-            <JobHoursField rows={jobRows} onChange={setJobRows} jobs={jobs} hoursWorked={valueValid ? parsed : null} />
-            {incompleteRow && <p className="text-sm text-red-600 -mt-2">Pick a job and hours for each line, or remove it</p>}
+            <JobSplitField rows={jobRows} onChange={setJobRows} jobs={jobs} unit={isHours ? 'hours' : 'money'} whole={valueValid ? parsed : null} />
+            {incompleteRow && (
+              <p className="text-sm text-red-600 -mt-2">Pick a job and {isHours ? 'hours' : 'an amount'} for each line, or remove it</p>
+            )}
           </>
         )}
         <SubmitButton label={initial ? 'Save' : (isHours ? 'Log Hours' : 'Add Payment')} disabled={!valid} />

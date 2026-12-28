@@ -166,13 +166,16 @@ service cloud.firestore {
           function isValidPayment() {
             return isISODate(data().date)
               && data().amount is number && data().amount > 0 && data().amount <= 1000000
-              && isText(data().note, 0, 1000);
+              && isText(data().note, 0, 1000)
+              // Dollars given to each job, by job ID. Rules can't add them up, so the app checks they
+              // don't come to more than the payment.
+              && (!('jobAmounts' in data()) || (data().jobAmounts is map && data().jobAmounts.size() <= 50));
           }
 
           allow read, delete: if isMember(bizId);
           allow create: if isMember(bizId) && isValidPayment()
-            && isValidCreate(['date', 'amount', 'note', 'createdAt'], ['date', 'amount', 'note', 'createdAt']);
-          allow update: if isMember(bizId) && isValidPayment() && onlyChanges(['date', 'amount', 'note']);
+            && isValidCreate(['date', 'amount', 'note', 'jobAmounts', 'createdAt'], ['date', 'amount', 'note', 'createdAt']);
+          allow update: if isMember(bizId) && isValidPayment() && onlyChanges(['date', 'amount', 'note', 'jobAmounts']);
         }
       }
 

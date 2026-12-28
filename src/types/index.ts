@@ -60,6 +60,9 @@ export interface Payment {
   date: string // YYYY-MM-DD
   amount: number
   note: string
+  // Dollars given to each job, by job ID. What's left of `amount` is unassigned. Missing on
+  // payments made before payments could be given to jobs.
+  jobAmounts?: Record<string, number>
   createdAt: Timestamp
 }
 
