@@ -1,11 +1,11 @@
 import { PlusIcon, XIcon } from 'lucide-react'
-import { DEFAULT_JOB_COLOR } from '../../constants/colors'
 import { formatHours } from '../../lib/format'
 import { jobHoursFromRows, unassignedHours, type JobHoursRow } from '../../lib/jobHours'
 import type { Job } from '../../types'
 import { FieldLabel } from '../ui/Field'
+import { JobIcon } from '../ui/JobIcon'
 
-export type JobOption = Pick<Job, 'id' | 'name' | 'color' | 'isArchived'>
+export type JobOption = Pick<Job, 'id' | 'name' | 'color' | 'icon' | 'isArchived'>
 
 interface Props {
   rows: JobHoursRow[]
@@ -41,7 +41,7 @@ export function JobHoursField({ rows, onChange, jobs, hoursWorked }: Props) {
         const options = jobs.filter(j => !j.isArchived || j.id === row.jobId)
         return (
           <div key={i} className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: job ? job.color || DEFAULT_JOB_COLOR : '#e5e7eb' }} />
+            {job ? <JobIcon job={job} size="sm" /> : <span className="w-4 h-4 rounded-full shrink-0 bg-gray-200" />}
             <select
               aria-label={`Job ${i + 1}`}
               value={row.jobId}

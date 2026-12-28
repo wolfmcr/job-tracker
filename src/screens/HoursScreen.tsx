@@ -14,7 +14,6 @@ import { SectionHeader } from '../components/ui/SectionHeader'
 import { useEmployee, useEmployeeLedger } from '../hooks/useEmployee'
 import { useArchivedJobs, useJobs } from '../hooks/useJobs'
 import { useEmployeeReimbursements } from '../hooks/useReceipts'
-import { DEFAULT_JOB_COLOR } from '../constants/colors'
 import { formatDate, formatHours, formatMoney } from '../lib/format'
 import { unassignedHours } from '../lib/jobHours'
 import { ledgerRows, summarizeLedger, type LedgerRow } from '../lib/ledger'
@@ -37,6 +36,7 @@ import {
 } from '../services/employeeService'
 import type { Employee, Receipt, TimeEntry } from '../types'
 import type { JobOption } from '../components/hours/JobHoursField'
+import { JobIcon } from '../components/ui/JobIcon'
 
 export function HoursScreen() {
   const { employee, loading } = useEmployee()
@@ -282,7 +282,7 @@ function ReceiptJobs({ receipt, jobs }: { receipt: Receipt; jobs: JobOption[] })
         const job = jobs.find(j => j.id === jobId)
         return (
           <span key={jobId} className="flex items-center gap-1.5 text-gray-500 min-w-0">
-            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: job?.color || DEFAULT_JOB_COLOR }} />
+            <JobIcon job={job ?? { name: '?' }} size="sm" />
             <span className="truncate">{job?.name ?? 'Unknown job'}</span>
           </span>
         )
@@ -301,7 +301,7 @@ function EntryJobs({ entry, jobs }: { entry: TimeEntry; jobs: JobOption[] }) {
         const job = jobs.find(j => j.id === jobId)
         return (
           <span key={jobId} className="flex items-center gap-1.5 text-gray-500 min-w-0">
-            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: job?.color || DEFAULT_JOB_COLOR }} />
+            <JobIcon job={job ?? { name: '?' }} size="sm" />
             <span className="truncate">{job?.name ?? 'Unknown job'}</span>
             <span className="shrink-0 tabular-nums">{Number(hours.toFixed(2))}h</span>
           </span>

@@ -72,7 +72,16 @@ describe('who can get in', () => {
 describe('jobs', () => {
   it('accepts a valid new job, with or without optional fields', async () => {
     await assertSucceeds(addDoc(collection(owner, 'jobs'), job()))
-    await assertSucceeds(addDoc(collection(owner, 'jobs'), { ...job(), color: '#ff0000', clientName: 'Pat', clientPhone: '(503) 555-1234', notes: 'Gate 1234' }))
+    await assertSucceeds(addDoc(collection(owner, 'jobs'), { ...job(), color: '#ff0000', icon: 'paint-roller', clientName: 'Pat', clientPhone: '(503) 555-1234', notes: 'Gate 1234' }))
+  })
+
+  it('an icon can be set, changed and taken off, but must be a short name', async () => {
+    await seed('jobs/j', seededJob)
+    await assertSucceeds(updateDoc(doc(owner, 'jobs/j'), { icon: 'house', updatedAt: serverTimestamp() }))
+    await assertSucceeds(updateDoc(doc(owner, 'jobs/j'), { icon: deleteField(), updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(owner, 'jobs/j'), { icon: 5, updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(owner, 'jobs/j'), { icon: 'x'.repeat(61), updatedAt: serverTimestamp() }))
+    await assertFails(addDoc(collection(owner, 'jobs'), { ...job(), icon: ['house'] }))
   })
 
   it.each([

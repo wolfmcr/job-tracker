@@ -23,6 +23,7 @@ import { DeleteButton } from '../ui/DeleteButton'
 import { Field } from '../ui/Field'
 import { SubmitButton } from '../ui/SubmitButton'
 import { PhotoViewer } from './PhotoViewer'
+import { JobIcon } from '../ui/JobIcon'
 
 interface Props {
   // Present when editing a saved receipt
@@ -318,7 +319,7 @@ export function ReceiptSheet({ receipt, paidBy: paidByPreset, onClose }: Props) 
                     </div>
                     {line.jobId ? (
                       <p className="flex items-center gap-1.5 text-xs font-medium truncate" style={{ color: color ?? '#6b7280' }}>
-                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color ?? '#9ca3af' }} />
+                        <JobIcon job={job ?? { name: '?', color: '#9ca3af' }} size="sm" />
                         {job?.name ?? 'Archived job'}
                       </p>
                     ) : (
@@ -420,7 +421,7 @@ function JobBar({ jobs, count, onPick, onClear }: { jobs: Job[]; count: number; 
             onClick={() => onPick(job.id)}
             className="flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-medium border border-gray-200 bg-white text-gray-800 active:bg-gray-100"
           >
-            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: jobColor(job) }} />
+            <JobIcon job={job} size="sm" />
             {job.name}
           </button>
         ))}
@@ -446,10 +447,9 @@ function JobSplit({ items, tax, jobs }: { items: ReceiptItem[]; tax: number; job
       <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-0.5">By job</p>
       {[...totals].map(([jobId, sum]) => {
         const job = jobs.find(j => j.id === jobId)
-        const color = jobColor(job)
         return (
           <div key={jobId ?? 'none'} className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: jobId ? color ?? '#9ca3af' : '#f59e0b' }} />
+            {jobId ? <JobIcon job={job ?? { name: '?', color: '#9ca3af' }} size="sm" /> : <span className="w-4 h-4 rounded-full shrink-0 bg-amber-500" />}
             <span className={`flex-1 truncate ${jobId ? 'text-gray-700' : 'text-amber-700'}`}>{jobId ? job?.name ?? 'Archived job' : 'No job'}</span>
             <span className="text-gray-900 font-medium tabular-nums">{formatMoney(sum + (taxes.get(jobId) ?? 0))}</span>
           </div>

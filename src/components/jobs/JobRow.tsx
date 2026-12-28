@@ -1,6 +1,7 @@
 import { MapPinIcon } from 'lucide-react'
 import { DEFAULT_JOB_COLOR } from '../../constants/colors'
 import type { Job } from '../../types'
+import { JobIcon } from '../ui/JobIcon'
 
 interface Props {
   job: Job
@@ -16,8 +17,7 @@ export function JobRow({ job, onTap }: Props) {
       className="mx-4 mb-3 rounded-2xl bg-white shadow-sm border border-gray-100 flex items-center gap-4 px-4 py-5 active:opacity-80"
       onClick={onTap}
     >
-      {/* Color tag */}
-      <div className="w-12 h-12 rounded-full shrink-0" style={{ backgroundColor: color }} />
+      <JobIcon job={job} size="xl" />
 
       {/* Job info */}
       <div className="flex-1 min-w-0">

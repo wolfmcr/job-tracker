@@ -14,10 +14,11 @@ interface Props {
   onDelete: (deleteShopping: boolean) => void
   jobColor?: string
   jobName?: string
+  jobIcon?: string
   readOnly?: boolean
 }
 
-export function TaskRow({ task, shoppingItems, onToggle, onUpdate, onDelete, jobColor, jobName, readOnly = false }: Props) {
+export function TaskRow({ task, shoppingItems, onToggle, onUpdate, onDelete, jobColor, jobName, jobIcon, readOnly = false }: Props) {
   const [sheetOpen, setSheetOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const bullets = task.bullets ?? []
@@ -54,7 +55,7 @@ export function TaskRow({ task, shoppingItems, onToggle, onUpdate, onDelete, job
               </ul>
             )}
             {jobName && jobColor && (
-              <JobBadge name={jobName} color={jobColor} />
+              <JobBadge name={jobName} color={jobColor} icon={jobIcon} />
             )}
           </div>
           {hasShopping && (

@@ -3,11 +3,15 @@ import { db } from '../lib/firebase'
 import { write } from './write'
 import type { Job, ShoppingItem, Task } from '../types'
 
-export type JobFields = Pick<Job, 'name' | 'address' | 'color' | 'clientName' | 'clientPhone' | 'notes'>
+export type JobFields = Pick<Job, 'name' | 'address' | 'color' | 'icon' | 'clientName' | 'clientPhone' | 'notes'>
 
-export function addJob(fields: JobFields) {
+// null takes the icon off, back to the job's first letter
+type JobUpdate = Partial<Omit<JobFields, 'icon'>> & { icon?: string | null }
+
+export function addJob({ icon, ...fields }: JobFields) {
   return write(addDoc(collection(db, 'jobs'), {
     ...fields,
+    ...(icon ? { icon } : {}),
     isDone: false,
     isArchived: false,
     createdAt: serverTimestamp(),
@@ -15,9 +19,10 @@ export function addJob(fields: JobFields) {
   }))
 }
 
-export function updateJob(jobId: string, fields: Partial<JobFields>) {
+export function updateJob(jobId: string, { icon, ...fields }: JobUpdate) {
   return write(updateDoc(doc(db, 'jobs', jobId), {
     ...fields,
+    ...(icon === undefined ? {} : { icon: icon || deleteField() }),
     updatedAt: serverTimestamp(),
   }))
 }

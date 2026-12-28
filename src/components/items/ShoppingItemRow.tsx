@@ -12,11 +12,12 @@ interface Props {
   onDelete: () => void
   jobColor?: string
   jobName?: string
+  jobIcon?: string
   taskName?: string // set when the item is on a task's shopping list
   readOnly?: boolean
 }
 
-export function ShoppingItemRow({ item, onToggle, onUpdate, onDelete, jobColor, jobName, taskName, readOnly = false }: Props) {
+export function ShoppingItemRow({ item, onToggle, onUpdate, onDelete, jobColor, jobName, jobIcon, taskName, readOnly = false }: Props) {
   const [sheetOpen, setSheetOpen] = useState(false)
 
   return (
@@ -51,7 +52,7 @@ export function ShoppingItemRow({ item, onToggle, onUpdate, onDelete, jobColor, 
               </p>
             )}
             {jobName && jobColor && (
-              <JobBadge name={jobName} color={jobColor} />
+              <JobBadge name={jobName} color={jobColor} icon={jobIcon} />
             )}
           </div>
         </div>
