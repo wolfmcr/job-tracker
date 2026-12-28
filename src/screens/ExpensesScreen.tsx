@@ -67,7 +67,7 @@ export function ExpensesScreen() {
                   <div className="flex flex-wrap gap-1">
                     {receipt.jobIds.map(jobId => {
                       const job = allJobs.find(j => j.id === jobId)
-                      return job ? <JobBadge key={jobId} name={job.name} color={job.color || DEFAULT_JOB_COLOR} /> : null
+                      return job ? <JobBadge key={jobId} name={job.name} color={job.color || DEFAULT_JOB_COLOR} icon={job.icon} /> : null
                     })}
                     {receipt.paidBy && (
                       <span className="inline-block text-xs font-medium px-2 py-0.5 rounded-full mt-1 bg-amber-50 text-amber-700">

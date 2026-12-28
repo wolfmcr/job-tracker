@@ -65,6 +65,7 @@ service cloud.firestore {
           return isText(data().name, 1, 200)
             && isText(data().address, 0, 500)
             && optionalText('color', 20)
+            && optionalText('icon', 60)
             && optionalText('clientName', 200)
             && optionalText('clientPhone', 50)
             && optionalText('notes', 10000)
@@ -75,10 +76,10 @@ service cloud.firestore {
 
         allow read: if isMember(bizId);
         allow create: if isMember(bizId) && isValidJob() && isValidCreate(
-          ['name', 'address', 'color', 'clientName', 'clientPhone', 'notes', 'isDone', 'isArchived', 'createdAt', 'updatedAt'],
+          ['name', 'address', 'color', 'icon', 'clientName', 'clientPhone', 'notes', 'isDone', 'isArchived', 'createdAt', 'updatedAt'],
           ['name', 'address', 'isDone', 'isArchived', 'createdAt', 'updatedAt']);
         allow update: if isMember(bizId) && isValidJob()
-          && onlyChanges(['name', 'address', 'color', 'clientName', 'clientPhone', 'notes', 'isDone', 'isArchived', 'updatedAt']);
+          && onlyChanges(['name', 'address', 'color', 'icon', 'clientName', 'clientPhone', 'notes', 'isDone', 'isArchived', 'updatedAt']);
         // The app archives jobs rather than deleting them
         allow delete: if false;
       }

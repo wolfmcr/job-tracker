@@ -1,6 +1,7 @@
 import { DEFAULT_JOB_COLOR } from '../../constants/colors'
 import type { Job } from '../../types'
 import { FieldLabel } from './Field'
+import { JobIcon } from './JobIcon'
 
 interface Props {
   jobs: Job[]
@@ -27,7 +28,7 @@ export function JobPicker({ jobs, value, onChange }: Props) {
                 : { backgroundColor: `${jobColor}15`, color: jobColor, borderColor: `${jobColor}30` }
               }
             >
-              <span className="w-2.5 h-2.5 rounded-full shrink-0 bg-current opacity-70" />
+              <JobIcon job={job} size="sm" inverted={selected} />
               {job.name}
             </button>
           )

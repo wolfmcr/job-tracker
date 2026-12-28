@@ -5,6 +5,8 @@ export interface Job {
   name: string
   address: string
   color?: string
+  // A Lucide icon's name, e.g. 'paint-roller'; without one the job shows its first letter
+  icon?: string
   clientName?: string
   clientPhone?: string
   notes?: string

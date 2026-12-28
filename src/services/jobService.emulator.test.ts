@@ -64,6 +64,18 @@ describe('jobs', () => {
     expect(after.createdAt).toEqual(before.createdAt)
   })
 
+  it('saves an icon only when one is chosen, and can take it off again', async () => {
+    const id = await newJob()
+    expect(await data(`${BIZ}/jobs/${id}`)).not.toHaveProperty('icon')
+    expect(await updateJob(id, { icon: 'paint-roller' })).toBe(true)
+    expect(await data(`${BIZ}/jobs/${id}`)).toMatchObject({ icon: 'paint-roller' })
+    expect(await updateJob(id, { icon: null })).toBe(true)
+    expect(await data(`${BIZ}/jobs/${id}`)).not.toHaveProperty('icon')
+    await addJob({ name: 'Oak Ave', address: '', icon: 'house' })
+    const jobs = (await getDocs(collection(db, `${BIZ}/jobs`))).docs.map(d => d.data())
+    expect(jobs.find(job => job.name === 'Oak Ave')).toMatchObject({ icon: 'house' })
+  })
+
   it('complete, archive and restore set the right flags', async () => {
     const id = await newJob()
     await completeJob(id)

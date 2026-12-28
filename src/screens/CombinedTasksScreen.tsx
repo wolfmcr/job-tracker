@@ -47,6 +47,7 @@ export function CombinedTasksScreen() {
         shoppingItems={shoppingFor(task.id)}
         jobColor={job?.color || DEFAULT_JOB_COLOR}
         jobName={job?.name}
+        jobIcon={job?.icon}
         onToggle={() => toggleTask(task.id, !task.isDone)}
         onDelete={(deleteShopping) => deleteTask(task.id, shoppingFor(task.id).map(i => i.id), deleteShopping)}
         onUpdate={(fields) => updateTask(task.id, fields)}

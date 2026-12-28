@@ -4,6 +4,8 @@ import { addJob } from '../../services/jobService'
 import { formatPhone } from '../../lib/format'
 import { AddressInput } from '../ui/AddressInput'
 import { BottomSheet } from '../ui/BottomSheet'
+import { JobIcon } from '../ui/JobIcon'
+import { JobLookSheet } from './JobLookSheet'
 import { Field } from '../ui/Field'
 import { SubmitButton } from '../ui/SubmitButton'
 
@@ -16,10 +18,11 @@ export function AddJobSheet({ open, onClose }: Props) {
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
   const [color, setColor] = useState(DEFAULT_JOB_COLOR)
+  const [icon, setIcon] = useState<string | null>(null)
   const [clientName, setClientName] = useState('')
   const [clientPhone, setClientPhone] = useState('')
   const nameRef = useRef<HTMLInputElement>(null)
-  const colorRef = useRef<HTMLInputElement>(null)
+  const [lookOpen, setLookOpen] = useState(false)
 
   useEffect(() => {
     if (open) setTimeout(() => nameRef.current?.focus(), 100)
@@ -32,12 +35,14 @@ export function AddJobSheet({ open, onClose }: Props) {
       name: name.trim(),
       address: address.trim(),
       color,
+      icon: icon ?? undefined,
       clientName: clientName.trim(),
       clientPhone: clientPhone.trim(),
     })
     setName('')
     setAddress('')
     setColor(DEFAULT_JOB_COLOR)
+    setIcon(null)
     setClientName('')
     setClientPhone('')
     onClose()
@@ -47,20 +52,22 @@ export function AddJobSheet({ open, onClose }: Props) {
     <BottomSheet open={open} onClose={onClose} title="Add Job">
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="flex gap-3 items-end">
-          {/* Color picker — circle taps open native color wheel */}
           <button
             type="button"
-            onClick={() => colorRef.current?.click()}
-            className="w-12 h-12 rounded-full shrink-0 border-2 border-white shadow-md"
-            style={{ backgroundColor: color }}
-            aria-label="Pick color"
-          />
-          <input
-            ref={colorRef}
-            type="color"
-            value={color}
-            onChange={e => setColor(e.target.value)}
-            className="sr-only"
+            onClick={() => setLookOpen(true)}
+            className="shrink-0 rounded-full border-2 border-white shadow-md"
+            aria-label="Colour and icon"
+          >
+            <JobIcon job={{ name: name || '?', color, icon: icon ?? undefined }} size="xl" />
+          </button>
+          <JobLookSheet
+            open={lookOpen}
+            onClose={() => setLookOpen(false)}
+            name={name}
+            color={color}
+            icon={icon}
+            onColorChange={setColor}
+            onIconChange={setIcon}
           />
           <Field label="Job name" required className="flex-1">
             <input

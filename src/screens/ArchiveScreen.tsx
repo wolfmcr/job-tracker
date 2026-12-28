@@ -1,10 +1,10 @@
 import { useNavigate } from '@tanstack/react-router'
 import { ArchiveIcon, ArrowLeftIcon, ChevronRightIcon } from 'lucide-react'
-import { DEFAULT_JOB_COLOR } from '../constants/colors'
 import { EmptyState } from '../components/ui/EmptyState'
 import { LoadingSpinner } from '../components/ui/LoadingSpinner'
 import { ScreenHeader } from '../components/ui/ScreenHeader'
 import { useArchivedJobs } from '../hooks/useJobs'
+import { JobIcon } from '../components/ui/JobIcon'
 
 export function ArchiveScreen() {
   const { jobs, loading } = useArchivedJobs()
@@ -37,10 +37,7 @@ export function ArchiveScreen() {
               className="flex items-center gap-3 px-4 py-4 border-b border-gray-100 active:bg-gray-50"
               onClick={() => navigate({ to: '/jobs/$jobId', params: { jobId: job.id } })}
             >
-              <div
-                className="w-10 h-10 rounded-full shrink-0 opacity-50"
-                style={{ backgroundColor: job.color || DEFAULT_JOB_COLOR }}
-              />
+              <JobIcon job={job} size="lg" className="opacity-50" />
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-gray-500 truncate">{job.name}</p>
                 {job.address && (

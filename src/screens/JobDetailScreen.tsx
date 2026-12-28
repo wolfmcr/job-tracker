@@ -33,6 +33,7 @@ import {
   updateShoppingItem,
   updateTask,
 } from '../services/jobService'
+import { JobIcon } from '../components/ui/JobIcon'
 
 export function JobDetailScreen() {
   const { jobId } = useParams({ from: '/layout/jobs/$jobId' })
@@ -149,7 +150,7 @@ export function JobDetailScreen() {
       <div className="mx-4 mb-4 rounded-2xl overflow-hidden shadow-sm border border-gray-100">
         <div className="px-4 pt-4 pb-3" style={{ backgroundColor: `${color}18` }}>
           <div className="flex items-center gap-2.5 mb-1">
-            <div className="w-3.5 h-3.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
+            <JobIcon job={job} size="md" />
             <h1 className="text-xl font-bold text-gray-900">{job.name}</h1>
           </div>
         </div>
