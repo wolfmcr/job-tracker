@@ -13,12 +13,13 @@ export interface JobLook {
 export type JobIconSize = 'xl' | 'lg' | 'md' | 'sm'
 
 // Circle and glyph sizes in px. Lines get a little heavier as the glyph shrinks, so the smallest
-// stay readable.
+// stay readable. Circle minus glyph is always even, so the glyph sits a whole pixel in from each
+// side; a half-pixel gap gets rounded one way on phones and the glyph looks off-centre.
 const SIZES: Record<JobIconSize, { circle: number; glyph: number; stroke: number }> = {
   xl: { circle: 48, glyph: 28, stroke: 2 },
   lg: { circle: 40, glyph: 24, stroke: 2 },
-  md: { circle: 24, glyph: 15, stroke: 2.25 },
-  sm: { circle: 16, glyph: 11, stroke: 2.5 },
+  md: { circle: 24, glyph: 14, stroke: 2.25 },
+  sm: { circle: 16, glyph: 10, stroke: 2.5 },
 }
 
 // The job's icon on its own: its chosen Lucide icon, or else its first letter drawn the same way.

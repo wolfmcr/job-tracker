@@ -24,6 +24,14 @@ describe('searchIcons', () => {
     expect(found.findIndex(name => !name.startsWith('paint'))).not.toBe(0)
   })
 
+  it('puts names starting with the word before names that only contain it', () => {
+    const found = names('house')
+    expect(found[0]).toBe('house')
+    const lastStart = found.findLastIndex(name => name.startsWith('house'))
+    const firstOther = found.findIndex(name => !name.startsWith('house'))
+    expect(firstOther).toBeGreaterThan(lastStart)
+  })
+
   it('needs every word to match', () => {
     expect(names('paint roller')).toEqual(['paint-roller'])
   })

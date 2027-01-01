@@ -38,7 +38,7 @@ export function searchIcons(pack: Map<string, IconData>, text: string): IconData
   return [...pack.values()]
     .filter(icon => words.every(word => names(icon).some(name => name.includes(word))))
     .sort((a, b) =>
-      Number(!b.name.startsWith(words[0])) - Number(!a.name.startsWith(words[0]))
+      Number(!a.name.startsWith(words[0])) - Number(!b.name.startsWith(words[0]))
       || a.name.length - b.name.length
       || a.name.localeCompare(b.name))
     .slice(0, MAX_RESULTS)
